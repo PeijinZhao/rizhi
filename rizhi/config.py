@@ -88,7 +88,7 @@ class Config:
 
     @property
     def page(self) -> Path:
-        return self.data / "阅读大脑.html"
+        return self.data / "日知.html"
 
     def file(self, name: str) -> Path:
         return self.data / name

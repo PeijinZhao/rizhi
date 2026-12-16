@@ -168,7 +168,7 @@ function delQuestion(id){
   toast("已删除");
 }
 function buildQAMD(list){
-  let md = "# 我的问题\n\n> 导出自「阅读大脑」 " + new Date().toLocaleDateString("zh-CN") + " · 共 " + list.length + " 个\n\n";
+  let md = "# 我的问题\n\n> 导出自「日知」 " + new Date().toLocaleDateString("zh-CN") + " · 共 " + list.length + " 个\n\n";
   list.forEach(function(o, i){
     md += "## " + (i+1) + ". " + o.q + "\n\n";
     md += (o.a && o.a.trim()) ? (o.a + "\n\n") : "*（待回答）*\n\n";

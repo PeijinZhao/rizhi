@@ -351,7 +351,7 @@ function ymd(){
 function buildMD(list, title){
   const byBook = new Map();
   for(const e of list){ if(!byBook.has(e.b)) byBook.set(e.b, []); byBook.get(e.b).push(e); }
-  let md = "# " + title + "\n\n> 导出自「阅读大脑」，" + new Date().toLocaleString("zh-CN") + "，共 " + list.length + " 条\n\n";
+  let md = "# " + title + "\n\n> 导出自「日知」，" + new Date().toLocaleString("zh-CN") + "，共 " + list.length + " 条\n\n";
   for(const pair of byBook){
     const b = BOOKS[pair[0]];
     md += "## 《" + b.t + "》" + (b.a ? " " + b.a : "") + "\n\n";
@@ -433,7 +433,7 @@ function route(){
   else if(nm === "myq") renderMyQuestions();
   else if(nm === "ai") renderAI();
   else if(nm === "history") renderHistory();
-  document.title = "阅读大脑" + (curTab !== "home" ? "　" + (document.querySelector('#nav button.on') ? document.querySelector('#nav button.on').firstChild.textContent : "") : "");
+  document.title = "日知" + (curTab !== "home" ? "　" + (document.querySelector('#nav button.on') ? document.querySelector('#nav button.on').firstChild.textContent : "") : "");
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);

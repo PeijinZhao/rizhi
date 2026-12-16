@@ -16,7 +16,7 @@ sample: true
 > [!abstract] Meditations
 > - 书名： Meditations
 > - 作者： Marcus Aurelius (tr. Meric Casaubon)
-> - 说明： 阅读大脑的示例数据。原文为公版作品，划线日期是编排出来的。
+> - 说明： 日知的示例数据。原文为公版作品，划线日期是编排出来的。
 
 # 高亮划线
 

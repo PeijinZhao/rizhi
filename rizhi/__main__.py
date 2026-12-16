@@ -1,14 +1,14 @@
-"""阅读大脑命令行。
+"""日知命令行。
 
-    python3 -m reading_brain                 # 等同于 start
-    python3 -m reading_brain start           # 需要时先构建，再启动本地服务并打开检索台
-    python3 -m reading_brain use 笔记文件夹    # 换成你自己的笔记，并立刻构建
-    python3 -m reading_brain use --sample    # 换回示例数据
-    python3 -m reading_brain build           # 重新解析笔记、生成检索台
-    python3 -m reading_brain serve           # 在前台运行本地服务（调试用）
-    python3 -m reading_brain stop            # 停掉后台的本地服务
-    python3 -m reading_brain status          # 看看现在用的是哪个笔记文件夹
-    python3 -m reading_brain weread login|logout|status|sync [--full]   # 微信读书同步（实验性）
+    python3 -m rizhi                 # 等同于 start
+    python3 -m rizhi start           # 需要时先构建，再启动本地服务并打开检索台
+    python3 -m rizhi use 笔记文件夹    # 换成你自己的笔记，并立刻构建
+    python3 -m rizhi use --sample    # 换回示例数据
+    python3 -m rizhi build           # 重新解析笔记、生成检索台
+    python3 -m rizhi serve           # 在前台运行本地服务（调试用）
+    python3 -m rizhi stop            # 停掉后台的本地服务
+    python3 -m rizhi status          # 看看现在用的是哪个笔记文件夹
+    python3 -m rizhi weread login|logout|status|sync [--full]   # 微信读书同步（实验性）
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 
 if sys.version_info < (3, 10):
-    sys.exit("阅读大脑需要 Python 3.10 或更新的版本，你现在用的是 "
+    sys.exit("日知需要 Python 3.10 或更新的版本，你现在用的是 "
              + ".".join(map(str, sys.version_info[:3])) + "。")
 
 for _s in (sys.stdout, sys.stderr):
@@ -76,7 +76,7 @@ def _spawn_server(cfg) -> bool:
         kw["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True
-    subprocess.Popen([sys.executable, "-m", "reading_brain", "serve"], **kw)
+    subprocess.Popen([sys.executable, "-m", "rizhi", "serve"], **kw)
     for _ in range(30):
         time.sleep(0.2)
         if _ping(cfg.port):
@@ -97,7 +97,7 @@ def _count_md(folder: Path) -> int:
 def cmd_build(cfg) -> int:
     from . import pipeline
     if not cfg.vault.is_dir():
-        print(f"找不到笔记文件夹：{cfg.vault}\n用 python3 -m reading_brain use <你的笔记文件夹> 设置一下。")
+        print(f"找不到笔记文件夹：{cfg.vault}\n用 python3 -m rizhi use <你的笔记文件夹> 设置一下。")
         return 2
     print(f"笔记文件夹：{cfg.vault}" + ("（示例数据）" if cfg.is_sample else ""))
     pipeline.run(cfg, log=print)
@@ -150,7 +150,7 @@ def cmd_use(args) -> int:
         time.sleep(1)
         _spawn_server(cfg)
     if code == 0:
-        print("好了。运行 python3 -m reading_brain 打开检索台（已经开着的话刷新页面）。")
+        print("好了。运行 python3 -m rizhi 打开检索台（已经开着的话刷新页面）。")
     return code
 
 
@@ -174,7 +174,7 @@ def cmd_stop(cfg) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python3 -m reading_brain", description="阅读大脑：读书划线的检索台")
+    ap = argparse.ArgumentParser(prog="python3 -m rizhi", description="日知：读书划线的检索台")
     sub = ap.add_subparsers(dest="cmd")
     sp = sub.add_parser("start", help="（默认）需要时先构建，再启动本地服务并打开检索台")
     sp.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")

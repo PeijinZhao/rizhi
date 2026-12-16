@@ -1,5 +1,5 @@
 """
-阅读大脑的本地小服务（只在你自己电脑上运行，只监听 127.0.0.1）
+日知的本地小服务（只在你自己电脑上运行，只监听 127.0.0.1）
 
 检索台本身是一个离线 HTML 文件，不开这个服务也能用。开着它的时候，检索台里的
 「同步与导入」面板就能：
@@ -12,7 +12,7 @@
 页面和服务之间通过一个隐藏的 iframe（/bridge.html）用 postMessage 通信，
 这样不管 Safari 还是 Chrome、文件是 file:// 打开的都能用。
 
-只用 Python 标准库。用法：python3 -m reading_brain serve
+只用 Python 标准库。用法：python3 -m rizhi serve
 """
 from __future__ import annotations
 
@@ -204,7 +204,7 @@ window.parent.postMessage({rb:1, ready:true, v:"%s"}, "*");
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ReadingBrain/" + VERSION
+    server_version = "Rizhi/" + VERSION
 
     def log_message(self, fmt, *args):  # 安静一点
         pass
@@ -329,7 +329,7 @@ def main():
     try:
         httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     except OSError:
-        print(f"端口 {PORT} 已被占用 —— 阅读大脑服务大概已经在运行了。")
+        print(f"端口 {PORT} 已被占用 —— 日知服务大概已经在运行了。")
         return 0
     httpd.daemon_threads = True
     threading.Thread(target=_idle_watch, args=(httpd,), daemon=True).start()
@@ -338,7 +338,7 @@ def main():
         PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
     except OSError:
         pass
-    print(f"阅读大脑本地服务已启动：http://{HOST}:{PORT}  （Ctrl+C 停止；6 小时无操作自动退出）", flush=True)
+    print(f"日知本地服务已启动：http://{HOST}:{PORT}  （Ctrl+C 停止；6 小时无操作自动退出）", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

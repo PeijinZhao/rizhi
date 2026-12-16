@@ -1,8 +1,12 @@
-# 阅读大脑
+# 日知
+
+> 日知其所亡，月无忘其所能。——《论语·子张》
 
 把你在微信读书（或别处）划过的线，变成一个可以检索、温习、整理的个人书摘库。
 
 它是一个离线的网页：数据都在你自己的电脑上，打开就能用，不需要注册任何账号。
+
+名字取自子夏的这句话：每天知道一点原先不知道的，每月不忘已经学会的。这个工具每天做的就是这件事，从旧划线里挑几句让你重新看一遍。
 
 [English](README.en.md)
 
@@ -37,9 +41,9 @@
 需要 **Python 3.10 或更新的版本**，不需要安装任何第三方库。
 
 ```bash
-git clone https://github.com/PeijinZhao/reading-brain.git
-cd reading-brain
-python3 -m reading_brain
+git clone https://github.com/PeijinZhao/rizhi.git
+cd rizhi
+python3 -m rizhi
 ```
 
 Windows 上把 `python3` 换成 `py`。
@@ -50,10 +54,10 @@ Windows 上把 `python3` 换成 `py`。
 
 ## 换成你自己的笔记
 
-阅读大脑读的是一个**笔记文件夹**：一本书一个 Markdown 文件。准备好以后运行：
+日知读的是一个**笔记文件夹**：一本书一个 Markdown 文件。准备好以后运行：
 
 ```bash
-python3 -m reading_brain use ~/你的笔记文件夹
+python3 -m rizhi use ~/你的笔记文件夹
 ```
 
 它会立刻解析、生成你自己的检索台。之后笔记有更新，在页面左下角「更新与导入」里点「重新读取笔记并重建」就行。
@@ -61,17 +65,17 @@ python3 -m reading_brain use ~/你的笔记文件夹
 笔记文件夹从哪来，有三种办法：
 
 1. **Obsidian 的微信读书插件（推荐）**：在 Obsidian 社区插件里搜 `weread`，装上 Weread Plugin，扫码登录后同步。插件默认模板生成的笔记可以直接用，把 `use` 指向插件保存笔记的那个文件夹即可。
-2. **阅读大脑自带的微信读书同步（实验性）**：不用 Obsidian，在页面里扫码登录微信读书，把划线直接拉进笔记文件夹。它用的不是微信读书公开承诺稳定的接口，可能随时失效，使用前请看 [docs/微信读书同步.md](docs/微信读书同步.md) 里的风险说明。
+2. **日知自带的微信读书同步（实验性）**：不用 Obsidian，在页面里扫码登录微信读书，把划线直接拉进笔记文件夹。它用的不是微信读书公开承诺稳定的接口，可能随时失效，使用前请看 [docs/微信读书同步.md](docs/微信读书同步.md) 里的风险说明。
 3. **自己写或从别处转换**：格式很简单，见 [docs/笔记格式.md](docs/笔记格式.md)。Kindle、多看等导出的笔记，转成这个格式就能用。
 
-想换回示例数据：`python3 -m reading_brain use --sample`。
+想换回示例数据：`python3 -m rizhi use --sample`。
 
 ## 你的数据在哪
 
 | 东西 | 位置 |
 | --- | --- |
-| 原始笔记 | 你自己的笔记文件夹，阅读大脑只读不改（用实验性同步时才会写入） |
-| 生成的检索台 | `data/阅读大脑.html`，可以直接双击打开 |
+| 原始笔记 | 你自己的笔记文件夹，日知只读不改（用实验性同步时才会写入） |
+| 生成的检索台 | `data/日知.html`，可以直接双击打开 |
 | 收藏、批注、标签、回顾记录、专题 | 浏览器里，同时自动备份到 `data/userdata.json` |
 | 我的笔记、我的问题 | 浏览器里，点「并入」后存进 `data/` |
 | 微信读书登录信息（如果用了同步） | `data/weread/session.json`，只在你电脑上 |
@@ -81,11 +85,11 @@ python3 -m reading_brain use ~/你的笔记文件夹
 ## 常用命令
 
 ```bash
-python3 -m reading_brain            # 打开检索台（需要时先构建，并在后台开本地服务）
-python3 -m reading_brain use 文件夹  # 换成你的笔记
-python3 -m reading_brain build      # 只重新构建，不打开浏览器
-python3 -m reading_brain status     # 看看现在的配置
-python3 -m reading_brain stop       # 停掉后台的本地服务
+python3 -m rizhi            # 打开检索台（需要时先构建，并在后台开本地服务）
+python3 -m rizhi use 文件夹  # 换成你的笔记
+python3 -m rizhi build      # 只重新构建，不打开浏览器
+python3 -m rizhi status     # 看看现在的配置
+python3 -m rizhi stop       # 停掉后台的本地服务
 ```
 
 本地服务只监听 `127.0.0.1`，只有你自己的电脑能访问，6 小时没人用会自动退出。不开它，检索台照样能看，只是不能在页面里重建和自动备份。

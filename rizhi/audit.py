@@ -18,6 +18,7 @@ IGNORED_DIRECTORY_NAMES = {
     "node_modules",
     "__pycache__",
     "output",
+    "rizhi",
     "reading_brain",
     "reading-brain",
 }

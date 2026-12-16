@@ -10,9 +10,9 @@
 
 只用 Python 标准库。被 server.py 调用；也可以单独在终端里用：
 
-    python3 -m reading_brain weread login    # 终端里打印二维码链接，扫码登录
-    python3 -m reading_brain weread sync     # 增量同步（只拉有变化的书）
-    python3 -m reading_brain weread sync --full
+    python3 -m rizhi weread login    # 终端里打印二维码链接，扫码登录
+    python3 -m rizhi weread sync     # 增量同步（只拉有变化的书）
+    python3 -m rizhi weread sync --full
 
 登录信息（wr_vid / wr_skey）只存在本机：<数据文件夹>/weread/session.json，
 不会上传到任何地方。退出登录就是删掉这个文件。
@@ -490,7 +490,7 @@ def render_book(meta: dict, notebook: dict, chapters: list, highlights: list,
         ("readingDate", fmt_date(pb.get("startReadingTime"))),
         ("isbn", fm_value(meta.get("isbn") or "")),
         ("lastReadDate", fmt_date(pb.get("updateTime"))),
-        ("syncedBy", "reading-brain"),
+        ("syncedBy", "rizhi"),
     ]
     out.append("---")
     for k, v in fm:
@@ -597,7 +597,7 @@ def sync(full: bool = False, log=print, progress=lambda done, total, title: None
     if not session:
         raise LoginExpired("还没有登录微信读书")
     if _config.load().is_sample:
-        raise WeReadError("现在用的是示例数据。先运行 python3 -m reading_brain use <你的笔记文件夹>（可以是空文件夹），"
+        raise WeReadError("现在用的是示例数据。先运行 python3 -m rizhi use <你的笔记文件夹>（可以是空文件夹），"
                           "同步下来的笔记会存进那里。")
     vault = vault_dir()
     if not vault.is_dir():

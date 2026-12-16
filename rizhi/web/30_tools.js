@@ -181,7 +181,7 @@ function drawSeal(ctx, x, y, s, S, ch){
   ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+s,y,x+s,y+s,r); ctx.arcTo(x+s,y+s,x,y+s,r); ctx.arcTo(x,y+s,x,y,r); ctx.arcTo(x,y,x+s,y,r); ctx.fill();
   ctx.fillStyle = S.sealInk; ctx.font = "700 "+Math.round(s*0.62)+"px "+F_SERIF;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(ch || "阅", x+s/2, y+s/2+s*0.03);
+  ctx.fillText(ch || "知", x+s/2, y+s/2+s*0.03);
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
 function drawCard(){
@@ -248,7 +248,7 @@ function drawCard(){
     ctx.fillText(ft === foot ? foot : ft + "…", pad, H - pad - 10);
   }
   ctx.fillStyle = S.sub; ctx.font = "22px "+F_SERIF; ctx.textAlign = "right";
-  ctx.fillText("阅读大脑　" + localDay().replace(/-/g,"."), W - pad, H - 72);
+  ctx.fillText("日知　" + localDay().replace(/-/g,"."), W - pad, H - 72);
   ctx.textAlign = "left";
 }
 function openCard(e){
@@ -283,8 +283,8 @@ function palActions(){
     {t:"静心模式", k:"jingxin zen", ic:"☾", run:function(){ zenEnter(); }},
     {t:"切换深浅色", k:"theme dark light shense", ic:"◐", run:toggleTheme},
     {t:"更新与导入", k:"gengxin tongbu sync weread update", ic:"⟳", run:function(){ openSync(); }},
-    {t:"导出全部收藏", k:"daochu export", ic:"⇩", run:function(){ downloadMD(buildMD(favIds.map(function(id){return ID_MAP.get(id);}).filter(Boolean), "我的收藏摘录"), "阅读大脑_收藏_"+ymd()+".md"); }},
-    {t:"下载我的数据备份", k:"beifen backup export data", ic:"⇩", run:function(){ downloadBlob(new Blob([JSON.stringify(udSnapshot(), null, 1)], {type:"application/json"}), "阅读大脑_我的数据备份_"+ymd()+".json"); toast("备份已下载"); }},
+    {t:"导出全部收藏", k:"daochu export", ic:"⇩", run:function(){ downloadMD(buildMD(favIds.map(function(id){return ID_MAP.get(id);}).filter(Boolean), "我的收藏摘录"), "日知_收藏_"+ymd()+".md"); }},
+    {t:"下载我的数据备份", k:"beifen backup export data", ic:"⇩", run:function(){ downloadBlob(new Blob([JSON.stringify(udSnapshot(), null, 1)], {type:"application/json"}), "日知_我的数据备份_"+ymd()+".json"); toast("备份已下载"); }},
     {t:"快捷键", k:"kuaijiejian shortcuts keys", ic:"?", run:openKeys}
   ];
 }
@@ -431,24 +431,24 @@ document.addEventListener("click", function(ev){
     case "heat-day": showDay(el.dataset.d); break;
     case "day-close": { const b = document.getElementById("dayList"); if(b) b.innerHTML = ""; break; }
     case "anno-mode": annoMode = el.dataset.v; renderAnnos(); break;
-    case "export-results": if(lastRes) downloadMD(buildMD(filteredResults().map(function(r){ return r.e; }), "「"+lastQuery+"」检索结果"), "阅读大脑_"+lastQuery+"_"+ymd()+".md"); break;
-    case "export-favs": downloadMD(buildMD(favIds.map(function(id){ return ID_MAP.get(id); }).filter(Boolean), "我的收藏摘录"), "阅读大脑_收藏_"+ymd()+".md"); break;
+    case "export-results": if(lastRes) downloadMD(buildMD(filteredResults().map(function(r){ return r.e; }), "「"+lastQuery+"」检索结果"), "日知_"+lastQuery+"_"+ymd()+".md"); break;
+    case "export-favs": downloadMD(buildMD(favIds.map(function(id){ return ID_MAP.get(id); }).filter(Boolean), "我的收藏摘录"), "日知_收藏_"+ymd()+".md"); break;
     case "copy-favs": copyText(favIds.map(function(id){ const x = ID_MAP.get(id); return x ? citation(x) : ""; }).filter(Boolean).join("\n\n"), "全部引文已复制"); break;
-    case "export-book": { const bi = +el.dataset.b; downloadMD(buildMD(BOOK_ENTRIES[bi], "《"+BOOKS[bi].t+"》划线全录"), "阅读大脑_"+BOOKS[bi].t.slice(0,20)+"_"+ymd()+".md"); break; }
+    case "export-book": { const bi = +el.dataset.b; downloadMD(buildMD(BOOK_ENTRIES[bi], "《"+BOOKS[bi].t+"》划线全录"), "日知_"+BOOKS[bi].t.slice(0,20)+"_"+ymd()+".md"); break; }
     case "copy-book": { const bi = +el.dataset.b; copyText(buildMD(BOOK_ENTRIES[bi], "《"+BOOKS[bi].t+"》划线全录"), "这本书的划线已复制（Markdown）"); break; }
-    case "export-tag": { const t = el.dataset.tag; downloadMD(buildMD(ENTRIES.filter(function(x){ return tagsOf(x.id).indexOf(t) >= 0; }), "#"+t), "阅读大脑_"+t+"_"+ymd()+".md"); break; }
+    case "export-tag": { const t = el.dataset.tag; downloadMD(buildMD(ENTRIES.filter(function(x){ return tagsOf(x.id).indexOf(t) >= 0; }), "#"+t), "日知_"+t+"_"+ymd()+".md"); break; }
     case "hist-del": history.splice(+el.dataset.i, 1); store.set("rb_hist", history); renderHistory(); break;
     case "clear-history": history = []; store.set("rb_hist", history); renderHistory(); toast("检索历史已清空"); break;
     case "open-sync": openSync(); break;
     case "note-edit": startEditNote(el.dataset.id); break;
     case "note-del": delNote(el.dataset.id); break;
-    case "notes-md": downloadMD(buildMD(MYNOTES.map(function(n){ return ID_MAP.get(n.id); }).filter(Boolean).concat(BAKED.map(function(n){ return ID_MAP.get(n.id); }).filter(Boolean)), "我的笔记"), "阅读大脑_我的笔记_"+ymd()+".md"); break;
+    case "notes-md": downloadMD(buildMD(MYNOTES.map(function(n){ return ID_MAP.get(n.id); }).filter(Boolean).concat(BAKED.map(function(n){ return ID_MAP.get(n.id); }).filter(Boolean)), "我的笔记"), "日知_我的笔记_"+ymd()+".md"); break;
     case "notes-json": exportJSON({notes:MYNOTES}, MYNOTES.length, "我的笔记"); break;
     case "myq-answer": startAnswer(el.dataset.id); break;
     case "myq-editq": startEditQ(el.dataset.id); break;
     case "myq-del": delQuestion(el.dataset.id); break;
     case "q-cancel": qEditMode = null; renderMyQuestions(); break;
-    case "myq-md": downloadMD(buildQAMD(MYQUESTIONS.concat(MYQ_BAKED)), "阅读大脑_我的问题_"+ymd()+".md"); break;
+    case "myq-md": downloadMD(buildQAMD(MYQUESTIONS.concat(MYQ_BAKED)), "日知_我的问题_"+ymd()+".md"); break;
     case "myq-json": exportJSON({questions:MYQUESTIONS}, MYQUESTIONS.length, "我的问题"); break;
   }
 });

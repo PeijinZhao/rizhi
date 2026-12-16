@@ -526,7 +526,7 @@ function renderGraph(){
     const payload = {
       exported: new Date().toISOString(),
       count: userLin.length,
-      note: "阅读大脑·我的图谱标注。想让它成为正式数据：把 edges 里的条目按 docs/专题格式.md 里「思想脉络」一节的格式，并进数据文件夹的 lineage.json。",
+      note: "日知·我的图谱标注。想让它成为正式数据：把 edges 里的条目按 docs/专题格式.md 里「思想脉络」一节的格式，并进数据文件夹的 lineage.json。",
       edges: userLin
     };
     const blob = new Blob([JSON.stringify(payload,null,2)], {type:"application/json"});

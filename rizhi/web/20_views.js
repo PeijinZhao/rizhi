@@ -72,10 +72,10 @@ function deckMore(){
 }
 function deckHTML(d){
   const N = d.ids.length;
-  if(!N) return '<div class="empty"><span class="big">阅</span>还没有可以温习的划线。</div>';
+  if(!N) return '<div class="empty"><span class="big">知</span>还没有可以温习的划线。</div>';
   if(d.cur >= N){
     const st = calcStreak(reviewState());
-    return '<div class="deck-done"><div class="bigseal">阅</div><div><h3>今天的 '+N+' 条都温习过了</h3>' +
+    return '<div class="deck-done"><div class="bigseal">知</div><div><h3>今天的 '+N+' 条都温习过了</h3>' +
       '<p>'+(st > 1 ? '已经连续 '+st+' 天。' : '')+'明天会换一组新的旧句子。想多看几条，可以再来一组。</p>' +
       '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn" data-act="deck-more">再来一组</button><button class="btn ghost" data-act="deck-prev">回看上一条</button><button class="btn ghost" data-go="random">随便翻翻</button></div></div></div>';
   }
@@ -115,7 +115,7 @@ function renderHome(onlyDeck){
   const st = calcStreak(t.rv);
   let h = '<div class="today-head"><h1>今日一页</h1><span class="date">'+cnDate()+'</span>' +
     '<span class="streak">'+(st ? '已连续温习<b>'+st+'</b>天' : '每天温习几句旧划线')+'</span></div>';
-  if(IS_SAMPLE) h += '<div class="samplebar"><b>示例数据</b><span>这里是几本公版书的示例划线，日期是编排出来的。换成你自己的笔记：在终端运行 <code>python3 -m reading_brain use 你的笔记文件夹</code>。</span></div>';
+  if(IS_SAMPLE) h += '<div class="samplebar"><b>示例数据</b><span>这里是几本公版书的示例划线，日期是编排出来的。换成你自己的笔记：在终端运行 <code>python3 -m rizhi use 你的笔记文件夹</code>。</span></div>';
   h += '<section class="deck" id="deck">'+deckHTML(t.d)+'</section>';
 
   // 那年今日

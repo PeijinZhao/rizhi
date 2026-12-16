@@ -1,11 +1,11 @@
-"""把解析好的数据和界面拼成一个离线 HTML 文件（data/阅读大脑.html）。
+"""把解析好的数据和界面拼成一个离线 HTML 文件（data/日知.html）。
 
-界面源码在 reading_brain/web/：
+界面源码在 rizhi/web/：
   style.css、sync.css   样式
   shell.html            页面骨架（侧栏、顶栏、各种弹窗）
   10_core.js …… 99_init.js  按文件名顺序拼接的脚本
   qr_mini.js            扫码登录用的二维码生成器
-改完界面直接重新构建即可（python3 -m reading_brain build），不需要别的工具。
+改完界面直接重新构建即可（python3 -m rizhi build），不需要别的工具。
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ DEFAULT_LINEAGE_TYPES = {
 
 FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
            "%3Crect width='32' height='32' rx='5' fill='%23c23b2e'/%3E%3Ctext x='16' y='23' font-size='20' "
-           "text-anchor='middle' fill='white' font-family='serif' font-weight='700'%3E%E9%98%85%3C/text%3E%3C/svg%3E")
+           "text-anchor='middle' fill='white' font-family='serif' font-weight='700'%3E%E7%9F%A5%3C/text%3E%3C/svg%3E")
 
 
 def _load_jsonl(p: Path) -> list[dict]:
@@ -54,7 +54,7 @@ def template_html() -> str:
     scripts = scripts.replace("/*__QRLIB__*/", (WEB / "qr_mini.js").read_text(encoding="utf-8"))
     return ("<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
-            "<title>阅读大脑</title>\n<link rel=\"icon\" href=\"" + FAVICON + "\">\n<style>\n" + css + "</style>\n"
+            "<title>日知</title>\n<link rel=\"icon\" href=\"" + FAVICON + "\">\n<style>\n" + css + "</style>\n"
             "</head>\n<body>\n" + shell + "\n<script>\n" + scripts + "</script>\n</body>\n</html>\n")
 
 

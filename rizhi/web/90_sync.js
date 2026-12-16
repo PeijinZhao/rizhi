@@ -1,6 +1,6 @@
 /* ---------- 同步中心：扫码登录微信读书 · 一键更新 · 一键并入 ----------
    检索台是本地文件；它通过隐藏 iframe（本机 127.0.0.1 上的 bridge.html）和
-   reading_brain/server.py 说话。服务没开时，这里只会显示怎么开启。 */
+   rizhi/server.py 说话。服务没开时，这里只会显示怎么开启。 */
 /*__QRLIB__*/
 const RB_ORIGIN = "http://127.0.0.1:__PORT__";
 const RB_LOADED = Date.now();
@@ -191,7 +191,7 @@ function renderSync(){
   if(SYNC.conn !== "online"){
     h += '<div class="sd-card sd-off"><h4>本地服务没有开启</h4>' +
       '<div style="font-size:13.5px">检索台不开服务也能用。想在页面里重建数据、自动备份你的收藏和批注，需要在你电脑上开一个小服务（只监听本机，不上传任何东西）。</div>' +
-      '<ol><li>打开终端，进入阅读大脑的文件夹，运行 <code>python3 -m reading_brain</code>（Windows 上是 <code>py -m reading_brain</code>）</li>' +
+      '<ol><li>打开终端，进入日知的文件夹，运行 <code>python3 -m rizhi</code>（Windows 上是 <code>py -m rizhi</code>）</li>' +
       '<li>或者双击文件夹里的 <b>start-mac.command</b> / <b>start-windows.bat</b> / <b>start-linux.sh</b></li>' +
       '<li>它会重新打开这个页面，左下角的小圆点变绿就连上了</li></ol>' +
       '<div style="margin-top:12px"><button class="minibtn" data-sact="retry">我已经开了，重新连接</button></div></div>';
@@ -207,8 +207,8 @@ function renderSync(){
       (SYNC.busy === "update" && !SYNC.fetching ? '<span class="sd-spin" style="border-top-color:#fff"></span>' : "重新读取笔记并重建") + '</button>';
   }
   h += '<div class="sd-note">' + (st.sample
-    ? '现在显示的是示例数据。换成你自己的笔记：在终端运行 <code>python3 -m reading_brain use 你的笔记文件夹</code>。'
-    : '文件夹里新增或改了笔记以后，点上面的按钮。换文件夹：<code>python3 -m reading_brain use 新文件夹</code>。') + '</div>';
+    ? '现在显示的是示例数据。换成你自己的笔记：在终端运行 <code>python3 -m rizhi use 你的笔记文件夹</code>。'
+    : '文件夹里新增或改了笔记以后，点上面的按钮。换文件夹：<code>python3 -m rizhi use 新文件夹</code>。') + '</div>';
   h += '</div>';
 
   // 微信读书（实验性）
@@ -218,7 +218,7 @@ function renderSync(){
       '<div class="sd-risk">用的是微信读书网页版和它给 AI 工具开放的接口，都不是公开承诺长期稳定的接口：随时可能改版失效，也不能排除账号受限的可能。登录信息只保存在你这台电脑上。本项目与微信读书、腾讯无关。</div>' +
       '<button class="sd-go ghost" data-sact="weread-ok">我了解风险，启用</button>';
   } else if(st.sample){
-    h += '<div class="sd-note" style="margin-top:0">同步下来的笔记要存进你自己的笔记文件夹。先在终端运行 <code>python3 -m reading_brain use 一个文件夹</code>（可以是空文件夹），再回来登录。</div>';
+    h += '<div class="sd-note" style="margin-top:0">同步下来的笔记要存进你自己的笔记文件夹。先在终端运行 <code>python3 -m rizhi use 一个文件夹</code>（可以是空文件夹），再回来登录。</div>';
   } else {
     if(st.logged_in && !SYNC.login){
       const u = st.user || {};

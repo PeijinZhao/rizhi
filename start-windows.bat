@@ -1,12 +1,12 @@
 @echo off
 chcp 65001 >nul
-rem 双击打开阅读大脑（Windows）
+rem 双击打开日知（Windows）
 cd /d "%~dp0"
 where py >nul 2>nul
 if %errorlevel%==0 (
-  py -3 -m reading_brain start
+  py -3 -m rizhi start
 ) else (
-  python -m reading_brain start
+  python -m rizhi start
 )
 if errorlevel 1 (
   echo.

@@ -1,4 +1,6 @@
-# Reading Brain (阅读大脑)
+# Rizhi 日知
+
+> 日知其所亡，月无忘其所能。 *Each day, learn what you lacked; each month, forget nothing you have mastered.* (Analects, 19.5)
 
 A personal, offline library of your book highlights: search them, revisit a few every day, and organize them by theme.
 
@@ -25,19 +27,19 @@ The interface is in Simplified Chinese. It was built for highlights exported fro
 Requires **Python 3.10+**. No third-party packages.
 
 ```bash
-git clone https://github.com/PeijinZhao/reading-brain.git
-cd reading-brain
-python3 -m reading_brain      # on Windows: py -m reading_brain
+git clone https://github.com/PeijinZhao/rizhi.git
+cd rizhi
+python3 -m rizhi      # on Windows: py -m rizhi
 ```
 
 The first run builds the page from the bundled **sample data** (public-domain books) and opens it in your browser. You can also double-click `start-mac.command`, `start-windows.bat` or `start-linux.sh`.
 
 ## Use your own notes
 
-Reading Brain reads a folder of Markdown files, one file per book:
+Rizhi reads a folder of Markdown files, one file per book:
 
 ```bash
-python3 -m reading_brain use ~/path/to/your/notes
+python3 -m rizhi use ~/path/to/your/notes
 ```
 
 Where the folder comes from:
@@ -46,12 +48,12 @@ Where the folder comes from:
 2. **Built-in WeRead sync (experimental)**: log in by scanning a QR code and pull highlights directly. It relies on interfaces WeRead does not publicly guarantee; it may break at any time and account restrictions cannot be ruled out. See [docs/微信读书同步.md](docs/微信读书同步.md).
 3. **Write or convert your own**: see [docs/笔记格式.md](docs/笔记格式.md). Kindle clippings and other exports can be converted to this format.
 
-Switch back to the sample data with `python3 -m reading_brain use --sample`.
+Switch back to the sample data with `python3 -m rizhi use --sample`.
 
 ## Where your data lives
 
 - Your notes folder is only read (written only if you use the experimental sync).
-- The generated page is `data/阅读大脑.html`.
+- The generated page is `data/日知.html`.
 - Favorites, annotations, tags and topics live in the browser and are backed up to `data/userdata.json` while the local server runs.
 - The local server listens on `127.0.0.1` only and exits after 6 idle hours.
 

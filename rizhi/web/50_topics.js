@@ -81,7 +81,7 @@ function topicCardsHTML(t){
 const CNUM = "一二三四五六七八九十";
 function buildTopicMD(t){
   let md = "# 「"+t.title+"」写作大纲\n\n";
-  md += "> 基于 "+t.n+" 条相关划线，归纳出 "+t.stances.length+" 种立场 · 导出自「阅读大脑」 "+new Date().toLocaleDateString("zh-CN")+"\n";
+  md += "> 基于 "+t.n+" 条相关划线，归纳出 "+t.stances.length+" 种立场 · 导出自「日知」 "+new Date().toLocaleDateString("zh-CN")+"\n";
   md += "> 反方书目为 AI 建议，引用请自行核实译本措辞\n\n";
   t.stances.forEach(function(s, si){
     md += "## "+(CNUM[si]||si+1)+"、"+s.label+"（约占 "+s.pct+"%）\n\n";
@@ -349,7 +349,7 @@ function importTopicsFile(file){
   fr.readAsText(file, "utf-8");
 }
 function exportTopics(){
-  downloadBlob(new Blob([JSON.stringify({version:1, topics:TOPICS}, null, 1)], {type:"application/json"}), "阅读大脑专题_" + ymd() + ".json");
+  downloadBlob(new Blob([JSON.stringify({version:1, topics:TOPICS}, null, 1)], {type:"application/json"}), "日知专题_" + ymd() + ".json");
 }
 /* 危险操作点两次：第一次按钮变成“再点一次……”，3 秒内再点才执行 */
 function confirmTwice(btn, label, fn){

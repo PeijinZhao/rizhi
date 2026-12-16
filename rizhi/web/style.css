@@ -1,5 +1,5 @@
 /* ===================================================================
-   阅读大脑 v3 · 设计系统「朱批」
+   日知 · 设计系统「朱批」
    书桌（--bg，侧栏）+ 书页（--card，正文区）
    宋体 = 书里的原文；楷体 = 你写下的想法与批注；苹方 = 界面
    朱砂只留给你自己的痕迹：命中的着重号、收藏的印、批注
@@ -90,6 +90,9 @@ a{color:inherit}
   box-shadow:inset 0 0 0 2px rgba(255,255,255,.18);
 }
 .brand b{font-family:var(--serif); font-size:19px; letter-spacing:.08em; color:var(--ink); font-weight:700}
+.brand .bname{display:flex; flex-direction:column; gap:4px; min-width:0}
+.brand .bname b{font-size:20px; letter-spacing:.3em; line-height:1.1}
+.brand .bname small{font-family:var(--kai); font-size:12px; letter-spacing:.03em; color:var(--muted); white-space:nowrap; line-height:1.3}
 .nav{display:flex; flex-direction:column; gap:1px}
 .nav hr{border:0; border-top:1px solid var(--border); margin:10px 10px}
 .nav button{

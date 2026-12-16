@@ -1,4 +1,4 @@
-"""Reading Brain core package."""
+"""日知（Rizhi）：读书划线的检索台。"""
 
 from .models import (
     AuditReport,
