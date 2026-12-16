@@ -1,11 +1,15 @@
-# generated data — never commit personal highlights
-output/
-reading-brain/output/
-阅读大脑检索台.html
+# 你的数据和本机配置，永远不要提交
+/data/
+/config.json
+*.weread_session*
+session.json
 
-# Python / OS
+# Python
 __pycache__/
 *.pyc
-.DS_Store
-**/.DS_Store
 .venv/
+venv/
+
+# 系统文件
+.DS_Store
+Thumbs.db

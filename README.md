@@ -1,79 +1,111 @@
-# Reading Brain
+# 阅读大脑
 
-A personal knowledge-search tool that turns years of e-book highlights into a searchable, offline "second brain."
+把你在微信读书（或别处）划过的线，变成一个可以检索、温习、整理的个人书摘库。
 
-It parses highlights exported from **WeRead** (via the Obsidian WeRead plugin), builds keyword and semantic search indexes plus a book-similarity graph, and packages everything into a single self-contained HTML search app.
+它是一个离线的网页：数据都在你自己的电脑上，打开就能用，不需要注册任何账号。
 
-> The author's own library has 300 books and 5,400+ highlights. That data is private and is **not** included here. The repo ships with a small sample vault of public-domain quotes (Thoreau, Marcus Aurelius) so anyone can run the full pipeline.
+[English](README.en.md)
 
-<!-- Add a screenshot of the search app here, e.g. ![screenshot](docs/screenshot.png) -->
+![今日一页](docs/images/home.png)
 
-## Features
+## 能做什么
 
-- **Evidence-first parser.** Reads Markdown in read-only mode and never summarizes or rewrites the text. Every highlight keeps its book, chapter, timestamp, and source line range. Malformed blocks become warnings in an audit report instead of being silently dropped.
-- **Hybrid search** that combines character-level TF-IDF (works for Chinese without a word tokenizer) with LSA (TruncatedSVD), which finds related highlights even when the wording differs.
-- **Book-similarity graph** that links books by the cosine similarity of their highlights.
-- **One-file search app.** A Python build step injects the data into an HTML template, so the result runs offline in any browser.
-- **One-command refresh.** `update.sh` runs the whole pipeline: parse → index → graph → app → change report.
+- **今日一页**：每天从旧划线里挑几句给你温习，竖排显示，像翻一页书。还有「那年今日」和最近在读。
+- **检索**：几千条划线里秒搜，命中的字加着重号。可以按书、年份、标签、有没有批注来筛，结果能导出成 Markdown。
+- **书库和每本书的页面**：封面墙，按最近读、划线数排序；每本书有目录、书内检索、相近的书。
+- **洞察**：一年里哪天在读（热力图）、每月划线数、一天里几点最爱读、读得最多的书和作者、年度小结。
+- **图谱**：用词相近的书连在一起；书与书之间的「影响 / 反驳 / 对话」可以自己标注。
+- **专题**：同一个主题（比如「孤独」「自由」）下的划线归成几种观点，配上反方书单，可以看卡片、导图、大纲，能导出写作大纲。附带 11 个示例专题。
+- **收藏、批注、标签、卡片**：每条划线都能收藏、写批注、打标签，或者做成一张可以分享的图片卡片。
+- **相似的句子**：从一句话找到书库里意思相近的其他句子。
+- **我的笔记、我的问题**：记下不属于任何一本书的想法，和想反复追问的问题。
+- **AI 分析**（可选）：填上你自己的 Claude API Key，对某个主题下的划线做观点归纳，结果可以存为专题。
+- **⌘K / Ctrl+K 命令面板**、键盘快捷键、深色模式、换字体。
 
-## Pipeline
+所有东西都在一个 HTML 文件里，不联网也能用。收藏、批注这些你在页面里产生的数据，会自动备份到本地文件夹。
 
-```
-Obsidian vault (WeRead Markdown)
-   │  reading_brain/  (parser + audit, stdlib only)
-   ▼
-output/entries.jsonl, books.jsonl, audit.json
-   │  build_index.py   TF-IDF + LSA index
-   │  build_graph.py   book-similarity graph
-   │  build_app.py     inject data into app_template.html
-   ▼
-阅读大脑检索台.html   (self-contained search app)
-```
+| 检索 | 洞察 |
+| --- | --- |
+| ![检索](docs/images/search.png) | ![洞察](docs/images/insights.png) |
+| **专题** | **书摘卡片** |
+| ![专题](docs/images/topic.png) | ![卡片](docs/images/card.png) |
+| **一本书** | **深色模式** |
+| ![一本书](docs/images/book.png) | ![深色模式](docs/images/dark.png) |
 
-## Quick start (sample data)
+## 快速开始
 
-```bash
-pip install -r requirements.txt
-
-# 1. Parse the sample vault
-python3 -m reading_brain.cli --source examples/sample_vault --output output
-
-# 2. Build the search index and graph
-python3 reading-brain/scripts/build_index.py
-python3 reading-brain/scripts/build_graph.py
-
-# 3. Search from the command line
-python3 reading-brain/scripts/query.py "solitude" --top 3
-
-# 4. Build the browser app
-python3 reading-brain/scripts/build_app.py
-```
-
-A prebuilt demo from the sample data is in `examples/demo.html`.
-
-To run it on your own library, point `update.sh` at your vault:
+需要 **Python 3.10 或更新的版本**，不需要安装任何第三方库。
 
 ```bash
-READING_BRAIN_SOURCE="$HOME/path/to/Obsidian Vault" ./reading-brain/scripts/update.sh
+git clone https://github.com/PeijinZhao/reading-brain.git
+cd reading-brain
+python3 -m reading_brain
 ```
 
-## Tech stack
+Windows 上把 `python3` 换成 `py`。
 
-Python 3.10+ (standard library for parsing; scikit-learn, SciPy, and NumPy for indexing), plus vanilla JavaScript and HTML for the search app.
+第一次运行会用附带的**示例数据**（几本公版书的划线）生成检索台，并在浏览器里打开。不想用终端的话，也可以双击文件夹里的 `start-mac.command`、`start-windows.bat` 或 `start-linux.sh`。
 
-## Project structure
+更详细的步骤（包括怎么装 Python、不会用 git 怎么办）见 [docs/快速开始.md](docs/快速开始.md)。
 
+## 换成你自己的笔记
+
+阅读大脑读的是一个**笔记文件夹**：一本书一个 Markdown 文件。准备好以后运行：
+
+```bash
+python3 -m reading_brain use ~/你的笔记文件夹
 ```
-reading_brain/            parser, frontmatter reader, data models, audit, CLI
-reading-brain/scripts/    index / graph / app builders, query CLI, update.sh
-examples/sample_vault/    public-domain sample highlights in WeRead format
-examples/demo.html        app built from the sample data
+
+它会立刻解析、生成你自己的检索台。之后笔记有更新，在页面左下角「更新与导入」里点「重新读取笔记并重建」就行。
+
+笔记文件夹从哪来，有三种办法：
+
+1. **Obsidian 的微信读书插件（推荐）**：在 Obsidian 社区插件里搜 `weread`，装上 Weread Plugin，扫码登录后同步。插件默认模板生成的笔记可以直接用，把 `use` 指向插件保存笔记的那个文件夹即可。
+2. **阅读大脑自带的微信读书同步（实验性）**：不用 Obsidian，在页面里扫码登录微信读书，把划线直接拉进笔记文件夹。它用的不是微信读书公开承诺稳定的接口，可能随时失效，使用前请看 [docs/微信读书同步.md](docs/微信读书同步.md) 里的风险说明。
+3. **自己写或从别处转换**：格式很简单，见 [docs/笔记格式.md](docs/笔记格式.md)。Kindle、多看等导出的笔记，转成这个格式就能用。
+
+想换回示例数据：`python3 -m reading_brain use --sample`。
+
+## 你的数据在哪
+
+| 东西 | 位置 |
+| --- | --- |
+| 原始笔记 | 你自己的笔记文件夹，阅读大脑只读不改（用实验性同步时才会写入） |
+| 生成的检索台 | `data/阅读大脑.html`，可以直接双击打开 |
+| 收藏、批注、标签、回顾记录、专题 | 浏览器里，同时自动备份到 `data/userdata.json` |
+| 我的笔记、我的问题 | 浏览器里，点「并入」后存进 `data/` |
+| 微信读书登录信息（如果用了同步） | `data/weread/session.json`，只在你电脑上 |
+
+`data/` 和 `config.json` 都在 `.gitignore` 里，不会被提交。换电脑时把 `data/` 整个拷过去就行。
+
+## 常用命令
+
+```bash
+python3 -m reading_brain            # 打开检索台（需要时先构建，并在后台开本地服务）
+python3 -m reading_brain use 文件夹  # 换成你的笔记
+python3 -m reading_brain build      # 只重新构建，不打开浏览器
+python3 -m reading_brain status     # 看看现在的配置
+python3 -m reading_brain stop       # 停掉后台的本地服务
 ```
 
-## Limitations
+本地服务只监听 `127.0.0.1`，只有你自己的电脑能访问，6 小时没人用会自动退出。不开它，检索台照样能看，只是不能在页面里重建和自动备份。
 
-The semantic search is statistical (LSA), not neural. It can be pulled off-topic by very frequent characters. A planned upgrade is to swap in a sentence-embedding model such as `BAAI/bge-small-zh-v1.5`.
+## 更多文档
 
-## Author
+- [快速开始](docs/快速开始.md)：一步一步装好、打开
+- [笔记格式](docs/笔记格式.md)：笔记文件长什么样
+- [专题格式](docs/专题格式.md)：自己做专题、导入导出、思想脉络
+- [微信读书同步](docs/微信读书同步.md)：实验性功能和风险
+- [常见问题](docs/常见问题.md)
+- [参与开发](docs/开发.md)：代码结构、怎么改界面
 
-PeiJin Zhao, UMass Amherst
+## 说明
+
+- 这是一个个人项目，会尽力维护，但不保证及时回复每个问题。欢迎提 Issue 和 Pull Request。
+- 本项目与微信读书、腾讯、Obsidian 都没有关系。
+- 示例数据：《论语》《道德经》《庄子》《世说新语》《人间词话》均为公版作品，《论语》原文取自 [chinese-poetry](https://github.com/chinese-poetry/chinese-poetry)；*Walden*（Thoreau, 1854）和 *Meditations*（Marcus Aurelius，Meric Casaubon 英译）取自 Project Gutenberg。划线日期和其中的「想法」是为演示编排的。
+- 附带的示例专题由作者用自己读过的书整理，所引的每条摘录都标注了书名和作者，仅作演示和学习用途。
+
+## 许可
+
+[MIT](LICENSE)

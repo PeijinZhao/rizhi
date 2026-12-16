@@ -27,6 +27,13 @@ from .models import (
 
 HEADING_RE = re.compile(r"^(?P<marks>#{1,6})\s+(?P<title>.+?)\s*$")
 ENTRY_START_RE = re.compile(r"^>\s*(?P<marker>[^\s\[]+)\s*\[")
+# 不带 weread:// 链接的简写格式（手写笔记、示例数据、其他工具导出的笔记）：
+#   > 📌 划线原文
+#   > 💭 我的想法（可选）
+#   > ⏱ 2024-03-02 21:14:08 ^可选的稳定id
+PLAIN_START_RE = re.compile(r"^>\s*(?P<marker>📌🔥|📌|💬|💡|✍️|📝)\s+(?!\[)\S")
+PLAIN_TAIL_ID_RE = re.compile(r"\s+\^(?P<block_id>[A-Za-z0-9_-]+)\s*$")
+PLAIN_ENTRY_RE = re.compile(r"^\s*(?P<marker>📌🔥|📌|💬|💡|✍️|📝)\s+(?!\[)(?P<text>.+?)\s*$", re.DOTALL)
 ENTRY_LINK_RE = re.compile(
     r"^\s*(?P<marker>[^\s\[]+)\s*\[(?P<text>.*)\]\(\s*<?(?P<uri>weread://[^>)\s]+)>?\s*\)\s*$",
     re.DOTALL,
@@ -37,8 +44,18 @@ TIMESTAMP_RE = re.compile(
     r"(?:\s+\^(?P<block_id>\S+))?\s*$"
 )
 
+# 一条划线块里除了 [原文](<weread://...>) 之外，插件还可能写进这些附加行：
+#   > 🔥 123 人共读      /  > 📊 123 人共读 ^id     （热门标记）
+#   > 💭 我的想法                                  （划线下的想法）
+# 以前这些行会让整块解析失败、整条划线被丢掉，现在单独识别。
+POPULAR_LINE_RE = re.compile(r"^(?:🔥|📊)\s*\d+\s*人共读(?:\s+\^(?P<block_id>\S+))?\s*$")
+THOUGHT_LINE_RE = re.compile(r"^💭\s?(?P<thought>.*)$")
+# 只属于别人的热门划线（不是你划的），不导出
+POPULAR_ONLY_MARKERS = {"🔥", "⭐"}
+
 MARKER_TYPES: dict[str, EntryType] = {
     "📌": "highlight",
+    "📌🔥": "highlight",
     "💭": "thought",
     "💬": "thought",
     "💡": "thought",
@@ -57,6 +74,8 @@ class _PendingEntry:
         self.timestamp: str | None = None
         self.block_id: str | None = None
         self.end_line = start_line
+        self.thought_lines: list[str] = []
+        self.in_thought = False
 
 
 def _as_string(value: Any) -> str | None:
@@ -202,13 +221,13 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
             return
 
         joined = "\n".join(_strip_quote_prefix(line) for line in pending.lines)
-        match = ENTRY_LINK_RE.match(joined)
+        match = ENTRY_LINK_RE.match(joined) or PLAIN_ENTRY_RE.match(joined)
         if not match:
             warnings.append(
                 ParseWarning(
                     code="malformed_entry_block",
                     message=(
-                        "Could not parse an entry block as '[text](<weread://...>)'."
+                        "Could not parse an entry block as '[text](<weread://...>)' or '📌 text'."
                         + (f" Finalized because: {reason}." if reason else "")
                     ),
                     source_path=source_path,
@@ -219,8 +238,20 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
             return
 
         marker = match.group("marker")
+        if marker in POPULAR_ONLY_MARKERS:
+            # 别人的热门划线：不是你的笔记，静默跳过
+            pending = None
+            return
         text = match.group("text")
-        uri = match.group("uri")
+        uri = match.groupdict().get("uri")
+        if not uri:
+            if "\n" in text:
+                text = "\n".join(part.strip() for part in text.splitlines())
+            tail = PLAIN_TAIL_ID_RE.search(text)
+            if tail:
+                text = text[:tail.start()].rstrip()
+                if not pending.block_id:
+                    pending.block_id = tail.group("block_id")
         chapter_uid, range_start, range_end, uri_book_id = _parse_uri(uri)
         effective_book_id = book.book_id or uri_book_id
         entry_id = _stable_entry_id(
@@ -260,7 +291,7 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
             EntryRecord(
                 entry_id=entry_id,
                 entry_type=entry_type,
-                marker=marker,
+                marker=("📌" if marker == "📌🔥" else marker),
                 text=text,
                 book_id=effective_book_id,
                 book_title=book.title,
@@ -276,6 +307,7 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
                 source_path=source_path,
                 source_line_start=pending.start_line,
                 source_line_end=pending.end_line,
+                thought=("\n".join(pending.thought_lines).strip() or None),
             )
         )
         pending = None
@@ -295,7 +327,7 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
                 chapter = heading_title
             continue
 
-        start_match = ENTRY_START_RE.match(line)
+        start_match = ENTRY_START_RE.match(line) or PLAIN_START_RE.match(line)
         if start_match:
             finalize_pending("another entry began")
             pending = _PendingEntry(
@@ -306,6 +338,37 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
             continue
 
         if pending is not None:
+            # 附加行：热门标记 / 想法。兼容带 ">" 和不带 ">"（分离式模板）两种写法
+            inner = _strip_quote_prefix(line).strip() if line.startswith(">") else line.strip()
+            is_quote_or_indented = line.startswith(">") or line.startswith(" ") or line.startswith("\t")
+            if is_quote_or_indented and inner:
+                pop = POPULAR_LINE_RE.match(inner)
+                if pop:
+                    pending.in_thought = False
+                    pending.end_line = absolute_line
+                    if pop.group("block_id"):
+                        pending.block_id = pop.group("block_id")
+                        finalize_pending("popular line carried the block id")
+                    continue
+                th = THOUGHT_LINE_RE.match(inner)
+                if th:
+                    pending.in_thought = True
+                    pending.thought_lines.append(th.group("thought").rstrip())
+                    pending.end_line = absolute_line
+                    continue
+                if not line.startswith(">"):
+                    if inner.startswith("⏱"):
+                        line = "> " + inner  # 分离式模板的时间行没有 ">"
+                    elif pending.in_thought:
+                        pending.thought_lines.append(inner)
+                        pending.end_line = absolute_line
+                        continue
+                    else:
+                        line = "> " + inner  # 多行划线的续行（缩进、没有 ">"）
+            elif pending.in_thought and not line.strip():
+                pending.end_line = absolute_line
+                continue
+
             timestamp_match = TIMESTAMP_RE.match(line)
             if timestamp_match and (
                 timestamp_match.group("timestamp") or timestamp_match.group("block_id")
@@ -317,7 +380,10 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
                 continue
 
             if line.startswith(">"):
-                pending.lines.append(line)
+                if pending.in_thought:
+                    pending.thought_lines.append(_strip_quote_prefix(line).rstrip())
+                else:
+                    pending.lines.append(line)
                 pending.end_line = absolute_line
                 continue
 
@@ -329,6 +395,22 @@ def parse_weread_markdown(path: Path, source_root: Path) -> ParsedDocument:
             finalize_pending("a non-quote line interrupted the block")
 
     finalize_pending("end of file")
+
+    # 微信读书插件的模板会在「读书笔记」部分把带想法的划线再写一遍（不带链接）。
+    # 简写格式的条目如果和带链接的条目原文相同，就当作重复，只把想法补过去。
+    linked = [("".join(e.text.split()), e) for e in entries if e.weread_uri]
+    if linked:
+        kept: list[EntryRecord] = []
+        for e in entries:
+            if not e.weread_uri:
+                key = "".join(e.text.split())
+                twin = next((t for k, t in linked if key and (key in k or k in key)), None)
+                if twin is not None:
+                    if e.thought and not twin.thought:
+                        twin.thought = e.thought
+                    continue
+            kept.append(e)
+        entries = kept
 
     if book.declared_note_count is not None and book.declared_note_count != len(entries):
         warnings.append(

@@ -80,6 +80,7 @@ class EntryRecord:
     source_path: str
     source_line_start: int
     source_line_end: int
+    thought: str | None = None  # 你在这条划线下写的想法（💭），没有则为 None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

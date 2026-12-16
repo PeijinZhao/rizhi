@@ -1,0 +1,105 @@
+<div id="bgLayer"></div>
+<div id="zen">
+  <canvas id="zenCanvas"></canvas>
+  <div class="zencontent">
+    <div class="zengreet" id="zenGreet"></div>
+    <div class="zensub" id="zenSub"></div>
+    <input id="zenQ" placeholder="想些什么，就搜些什么（回车检索，Esc 返回）" autocomplete="off">
+    <div class="zenquote" id="zenQuote" title="点击换一句"></div>
+  </div>
+  <button class="zenexit" id="zenExitBtn" title="返回（Esc）" aria-label="退出静心模式">✕</button>
+  <button class="zenanim" id="zenAnimBtn"></button>
+</div>
+
+<div class="app" id="app">
+  <aside class="side" id="side" aria-label="导航">
+    <button class="brand" data-go="home" aria-label="回到今日"><span class="seal">阅</span><b>阅读大脑</b></button>
+    <nav class="nav" id="nav">
+      <button data-tab="home">今日</button>
+      <button data-tab="search">检索</button>
+      <button data-tab="books">书库<span class="ct">__NBOOKS__</span></button>
+      <button data-tab="insights">洞察</button>
+      <button data-tab="graph">图谱</button>
+      <button data-tab="topics">专题</button>
+      <hr>
+      <button data-tab="favs">收藏<span class="ct" id="favBadge"></span></button>
+      <button data-tab="annos">想法与批注<span class="ct" id="annoBadge"></span></button>
+      <button data-tab="tags">标签<span class="ct" id="tagBadge"></span></button>
+      <button data-tab="notes">我的笔记</button>
+      <button data-tab="myq">我的问题</button>
+      <hr>
+      <button data-tab="ai">AI 分析</button>
+      <button data-tab="history">检索历史</button>
+    </nav>
+    <div class="side-foot">
+      <div class="lib"><b>__NBOOKS__</b> 本书，<b>__NENTRIES__</b> 条划线</div>
+      <div>数据更新于 __BUILDDATE__</div>
+      <button class="syncchip syncbtn" id="syncBtn" title="更新与导入"><i class="sdot" id="syncDot"></i><span id="syncLabel">更新与导入</span></button>
+    </div>
+  </aside>
+  <div class="sidemask" id="sideMask"></div>
+
+  <div class="main">
+    <header class="topbar" id="topbar">
+      <button class="iconbtn menubtn" id="menuBtn" aria-label="打开导航">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h14M3 10h14M3 14h14"/></svg>
+      </button>
+      <label class="searchbox">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
+        <input id="q" type="search" placeholder="检索你的划线：爱情、孤独、自由……" autocomplete="off" aria-label="检索划线">
+        <span class="k"><span class="kbd">⌘</span><span class="kbd">K</span></span>
+      </label>
+      <div class="topacts hdrbtns">
+        <button class="iconbtn hide-s" id="luckyBtn" title="随便翻翻（R）">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h3.5c3.5 0 4.5 8 8 8H17M3 14h3.5c1.4 0 2.4-1.3 3.2-2.8M14.5 4L17 6l-2.5 2M14.5 12l2.5 2-2.5 2M12 8.2c.7-1.2 1.6-2.2 2.9-2.2H17"/></svg>
+        </button>
+        <button class="iconbtn hide-s" id="zenBtn" title="静心模式">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15.5 12.5A6.5 6.5 0 017.5 4.5a6.5 6.5 0 108 8z"/></svg>
+        </button>
+        <button class="iconbtn" id="setBtn" title="外观设置">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6h7M15 6h1M4 14h1M9 14h7"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>
+        </button>
+        <button class="iconbtn" id="themeBtn" title="切换深浅色（T）">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 000-13z" fill="currentColor"/></svg>
+        </button>
+        <div class="setpanel" id="setPanel">
+          <div class="sec"><h5>原文字体</h5><div class="fontopt">
+            <button data-font="" style="font-family:'Songti SC','STSong',serif">宋体</button>
+            <button data-font="xingkai" style="font-family:'Xingkai SC','STXingkai','Kaiti SC',serif">行楷</button>
+            <button data-font="kaiti" style="font-family:'Kaiti SC','STKaiti',serif">楷体</button>
+          </div></div>
+          <div class="sec"><h5>每日回顾条数</h5><div class="seg" id="reviewN">
+            <button data-n="3">3</button><button data-n="5">5</button><button data-n="8">8</button><button data-n="12">12</button>
+          </div></div>
+          <div class="sec"><h5>自定义背景</h5>
+            <div class="bgbtns"><button class="minibtn" id="bgUpload">上传图片</button><button class="minibtn" id="bgRemove">移除背景</button></div>
+            <div class="gprow"><label>蒙版浓度<span id="bgDimVal"></span></label><input type="range" id="bgDim" min="0" max="97" step="1"></div>
+            <input type="file" id="bgFile" accept="image/*" style="display:none">
+          </div>
+          <div class="sec"><h5>颜色微调</h5>
+            <div class="crow"><span>正文颜色</span><input type="color" id="inkPick"><button class="minibtn" data-creset="ink">默认</button></div>
+            <div class="crow"><span>书页颜色</span><input type="color" id="cardPick"><button class="minibtn" data-creset="card">默认</button></div>
+          </div>
+          <div class="sec" style="margin-bottom:6px"><h5>静心模式</h5>
+            <label class="gchk"><input type="checkbox" id="zenAnimChk">显示「书籍聚成星球」动画</label>
+          </div>
+          <div class="setnote">这些设置只存在这台电脑的浏览器里。颜色微调对深色、浅色分别记忆。</div>
+        </div>
+      </div>
+    </header>
+    <main class="page" id="page"><div id="view"></div></main>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="charttip" id="chartTip"></div>
+<div class="overlay" id="modal" role="dialog" aria-modal="true"><div class="dialog" id="modalBox"></div></div>
+<div class="overlay palette" id="palette" role="dialog" aria-modal="true" aria-label="命令面板">
+  <div class="dialog">
+    <input id="palInput" placeholder="跳转、检索、找书……" autocomplete="off" aria-label="命令">
+    <div class="list" id="palList"></div>
+    <div class="foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> 选择</span><span><span class="kbd">↵</span> 打开</span><span><span class="kbd">esc</span> 关闭</span><span class="spacer"></span><span>按 <span class="kbd">?</span> 看全部快捷键</span></div>
+  </div>
+</div>
+<div id="syncMask"></div>
+<aside id="syncDrawer" aria-label="更新与导入"><div id="syncBody"></div></aside>
