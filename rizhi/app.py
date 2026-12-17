@@ -4,7 +4,6 @@
   style.css、sync.css   样式
   shell.html            页面骨架（侧栏、顶栏、各种弹窗）
   10_core.js …… 99_init.js  按文件名顺序拼接的脚本
-  qr_mini.js            扫码登录用的二维码生成器
 改完界面直接重新构建即可（python3 -m rizhi build），不需要别的工具。
 """
 from __future__ import annotations
@@ -55,7 +54,6 @@ def template_html() -> str:
     css += "\n" + (WEB / "study.css").read_text(encoding="utf-8")
     shell = (WEB / "shell.html").read_text(encoding="utf-8")
     scripts = "".join(p.read_text(encoding="utf-8") for p in sorted(WEB.glob("[0-9][0-9]_*.js")))
-    scripts = scripts.replace("/*__QRLIB__*/", (WEB / "qr_mini.js").read_text(encoding="utf-8"))
     return ("<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
             "<title>日知</title>\n<link rel=\"icon\" href=\"" + FAVICON + "\">\n<style>\n" + css + "</style>\n"

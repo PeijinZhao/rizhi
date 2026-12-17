@@ -4,23 +4,34 @@
 直接从微信读书拉取你的划线 / 想法，写成 Markdown 笔记（和 Obsidian 微信读书
 插件的模板是同一种格式），不用 Obsidian 也能用。
 
-【风险提示】这里用的是微信读书网页版和它给 AI 工具开放的接口，都不是公开承诺
-长期稳定的接口：随时可能改版失效，也不排除账号被限制的可能。请自行判断是否使用。
-本项目和微信读书、腾讯没有任何关系。
+只用微信读书官方开放的 API Key，走官方的 Agent 接口
+（获取 Key：https://weread.qq.com/r/weread-skills
+  接口说明：https://github.com/Tencent/WeChatReading ）：
+
+  1. 打开上面的页面，用手机微信扫码登录，复制页面上的 Key（wrk- 开头）；
+  2. 在日知的「更新与导入」里粘贴，或者在终端运行 python3 -m rizhi weread key。
+
+日知不做网页版扫码登录，也不保存微信读书的登录 cookie。官方接口以后仍可能
+调整。本项目和微信读书、腾讯没有任何关系。
 
 只用 Python 标准库。被 server.py 调用；也可以单独在终端里用：
 
-    python3 -m rizhi weread login    # 终端里打印二维码链接，扫码登录
-    python3 -m rizhi weread sync     # 增量同步（只拉有变化的书）
+    python3 -m rizhi weread key        # 粘贴 API Key（输入时不显示）
+    python3 -m rizhi weread status
+    python3 -m rizhi weread sync       # 增量同步（只拉有变化的书）
     python3 -m rizhi weread sync --full
+    python3 -m rizhi weread logout     # 删掉本机保存的 Key
 
-登录信息（wr_vid / wr_skey）只存在本机：<数据文件夹>/weread/session.json，
-不会上传到任何地方。退出登录就是删掉这个文件。
+Key 从哪里来（按顺序取第一个）：
+  1. 在日知里粘贴保存的：<数据文件夹>/weread/session.json（只有你自己的账户能读）；
+  2. 环境变量 WEREAD_API_KEY（和官方 Skill 用的是同一个）；
+  3. config.json 里填了 weread_plugin_data 时，读 Obsidian 微信读书插件存的那一份。
 
 安全做法：
   - 覆盖已有的书籍笔记前，旧文件先备份到 <数据文件夹>/weread/backup/<时间>/；
   - 只写入笔记库根目录下以书名命名的 .md 文件，不碰其他文件；
-  - 已有文件按 frontmatter 里的 bookId 对应，不会因为改过文件名而重复创建。
+  - 已有文件按 frontmatter 里的 bookId 对应，不会因为改过文件名而重复创建；
+  - 划线比本地少、或者这本书的想法没拉下来时，这本书不覆盖。
 """
 from __future__ import annotations
 
@@ -29,13 +40,10 @@ import json
 import os
 import re
 import shutil
-import sys
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from datetime import datetime
-from http.cookies import SimpleCookie
 from pathlib import Path
 
 from . import durations
@@ -59,11 +67,12 @@ def _backup_dir() -> Path:
     return _wdir() / "backup"
 
 
-WEREAD = "https://weread.qq.com"
 GATEWAY = "https://i.weread.qq.com/api/agent/gateway"
-SKILL_VERSION = "1.0.3"
-UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+KEY_PAGE = "https://weread.qq.com/r/weread-skills"
+SKILL_VERSION = "1.0.7"          # 对应 Tencent/WeChatReading 的版本，每次请求都要带上
+UA = "rizhi (+https://github.com/PeijinZhao/rizhi)"
+SOURCE_LABEL = {"saved": "日知里保存的 Key", "env": "环境变量 WEREAD_API_KEY",
+                "plugin": "Obsidian 微信读书插件"}
 
 
 def vault_dir() -> Path:
@@ -71,26 +80,21 @@ def vault_dir() -> Path:
 
 
 class LoginExpired(Exception):
-    """微信读书登录过期，需要重新扫码。"""
+    """没有可用的 API Key，或者 Key 已经失效。"""
 
 
 class WeReadError(Exception):
     pass
 
 
-# ---------------------------------------------------------------- session
+# ---------------------------------------------------------------- key 存储
+# session.json 里只放：api_key（只有你粘贴的才写进来）、name、avatar、saved_at、last_sync。
+# 旧版扫码登录留下的 cookie（wr_vid / wr_skey）读到时会被抹掉，之前换到的 Key 继续用。
 
-def load_session() -> dict | None:
-    try:
-        s = json.loads(_session_file().read_text(encoding="utf-8"))
-        if s.get("cookies", {}).get("wr_vid") and s.get("cookies", {}).get("wr_skey"):
-            return s
-    except (OSError, ValueError):
-        pass
-    return None
+_LEGACY = ("cookies", "vid", "login_at")
 
 
-def save_session(s: dict) -> None:
+def _write_store(s: dict) -> None:
     _session_file().parent.mkdir(parents=True, exist_ok=True)
     tmp = _session_file().with_suffix(".tmp")
     tmp.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -101,6 +105,72 @@ def save_session(s: dict) -> None:
     os.replace(tmp, _session_file())
 
 
+def _read_store() -> dict:
+    try:
+        s = json.loads(_session_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(s, dict):
+        return {}
+    if any(k in s for k in _LEGACY):
+        if s.get("login_at") and not s.get("saved_at"):
+            s["saved_at"] = s["login_at"]
+        for k in _LEGACY:
+            s.pop(k, None)
+        if s.get("api_key") or s.get("last_sync"):
+            _write_store(s)
+        else:
+            clear_session()
+            return {}
+    return s
+
+
+def _env_key() -> str | None:
+    return (os.environ.get("WEREAD_API_KEY") or "").strip() or None
+
+
+def _plugin_api_key() -> str | None:
+    """Obsidian 微信读书插件里存着的 API Key（同一个账号）。
+    只有在 config.json 里填了 weread_plugin_data 才会读，默认不碰。"""
+    p = _config.load().plugin_data
+    if not p:
+        return None
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return (d.get("wereadApiKey") or "").strip() or None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def current_key() -> tuple[str | None, str]:
+    """返回 (key, 来源)。来源是 saved / env / plugin；没有 Key 时是 (None, "")。"""
+    s = _read_store()
+    if s.get("api_key"):
+        return s["api_key"], "saved"
+    k = _env_key()
+    if k:
+        return k, "env"
+    k = _plugin_api_key()
+    if k:
+        return k, "plugin"
+    return None, ""
+
+
+def load_session() -> dict | None:
+    key, src = current_key()
+    if not key:
+        return None
+    return dict(_read_store(), api_key=key, source=src)
+
+
+def save_session(s: dict) -> None:
+    """只把你在日知里粘贴的 Key 写进文件；环境变量和插件里的 Key 不复制到别处。"""
+    d = {k: v for k, v in s.items() if k != "source"}
+    if s.get("source") in ("env", "plugin"):
+        d.pop("api_key", None)
+    _write_store(d)
+
+
 def clear_session() -> None:
     try:
         _session_file().unlink()
@@ -108,136 +178,178 @@ def clear_session() -> None:
         pass
 
 
-# ---------------------------------------------------------------- http
+def _clean_key(raw) -> str:
+    k = str(raw or "").strip()
+    k = re.sub(r"^(export\s+)?WEREAD_API_KEY\s*=\s*", "", k)   # 整行 export 也认
+    k = k.strip().strip("'\"").strip()
+    if not k:
+        raise WeReadError("先把 API Key 粘贴进来")
+    if re.search(r"\s", k) or len(k) > 500:
+        raise WeReadError("这看起来不像一个 API Key：Key 是一串以 wrk- 开头、中间没有空格的字符")
+    return k
 
-def _request(path: str, *, method: str = "GET", params: dict | None = None,
-             body: dict | None = None, session: dict | None = None,
-             timeout: float = 20) -> dict:
-    url = WEREAD + path
-    if params:
-        url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
-    headers = {
-        "User-Agent": UA,
-        "Accept": "application/json, text/plain, */*",
-        "Accept-Encoding": "gzip",
-        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        "Referer": WEREAD + "/",
-        "Origin": WEREAD,
-    }
-    data = None
-    if body is not None:
-        data = json.dumps(body).encode("utf-8")
-        headers["Content-Type"] = "application/json"
-    if session:
-        headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in session["cookies"].items())
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+
+def save_key(raw) -> dict:
+    """检查 Key 能用以后存到本机，返回账号信息。"""
+    key = _clean_key(raw)
     try:
-        resp = urllib.request.urlopen(req, timeout=timeout)
-        status = resp.status
-    except urllib.error.HTTPError as e:
-        resp = e
-        status = e.code
-    raw = resp.read()
-    if resp.headers.get("Content-Encoding") == "gzip":
-        raw = gzip.decompress(raw)
-    # 微信读书会通过 Set-Cookie 续期 wr_skey，顺手存下来
-    if session is not None:
-        changed = False
-        for header in resp.headers.get_all("Set-Cookie") or []:
-            c = SimpleCookie()
-            try:
-                c.load(header)
-            except Exception:
-                continue
-            for k, morsel in c.items():
-                if k.startswith("wr_") and morsel.value and session["cookies"].get(k) != morsel.value:
-                    session["cookies"][k] = morsel.value
-                    changed = True
-        if changed:
-            save_session(session)
-    try:
-        payload = json.loads(raw.decode("utf-8") or "{}")
-    except ValueError:
-        raise WeReadError(f"{path} 返回的不是 JSON（HTTP {status}）")
-    if isinstance(payload, dict):
-        code = payload.get("errcode", payload.get("errCode"))
-        if status == 401 or code in (-2010, -2012, -2013, -2041):
-            raise LoginExpired(payload.get("errmsg") or "登录已过期")
-        if status >= 400:
-            raise WeReadError(f"{path} HTTP {status}: {payload.get('errmsg') or payload}")
-    return payload
+        u = _gateway("/user", key)
+    except LoginExpired as e:
+        raise WeReadError(f"这个 Key 用不了（{e}）。回到官方的 API Key 页面重新复制一次试试")
+    except WeReadError as e:
+        raise WeReadError(f"这个 Key 没能通过检查：{e}")
+    s = _read_store()
+    s.update(api_key=key, name=u.get("name") or "", avatar=u.get("avatar") or "",
+             saved_at=datetime.now().isoformat(timespec="seconds"))
+    _write_store(s)
+    return public_user(dict(s, source="saved"))
 
 
-# ---------------------------------------------------------------- agent 接口
-# 微信读书现在的划线 / 想法要走 Agent 接口（Obsidian 插件 2.x 也是这么做的）。
-# 老的 /web/book/bookmarklist 用扫码得到的登录态会返回空列表 —— 2026-12-12 那次
-# 同步把 18 本书清空，就是因为这个。
+# ---------------------------------------------------------------- 官方 Agent 接口
+
+_upgrade_note = None
+_AUTH_HINT = re.compile(r"api ?key|apikey|token|unauthori[sz]ed|鉴权|授权|未登录|登录.{0,2}(过期|失效)|"
+                        r"key.{0,6}(无效|失效|过期|错误|不存在)", re.I)
+
+
+def _looks_like_auth(code, msg: str) -> bool:
+    return code in (401, 403, -2010, -2012, -2013, -2041) or bool(_AUTH_HINT.search(msg or ""))
+
 
 def _gateway(api_name: str, key: str, **params) -> dict:
-    body = json.dumps(dict({"api_name": api_name, "skill_version": SKILL_VERSION}, **params)).encode("utf-8")
-    req = urllib.request.Request(GATEWAY, data=body, method="POST", headers={
-        "Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": UA,
-        "Accept-Encoding": "gzip"})
-    try:
-        resp = urllib.request.urlopen(req, timeout=25)
-    except urllib.error.HTTPError as e:
-        resp = e
+    """POST 到官方网关。业务参数和 api_name、skill_version 平铺在同一层（官方要求）。"""
+    global _upgrade_note
+    body = json.dumps(dict(params, api_name=api_name, skill_version=SKILL_VERSION)).encode("utf-8")
+    for attempt in (1, 2):
+        req = urllib.request.Request(GATEWAY, data=body, method="POST", headers={
+            "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+            "User-Agent": UA, "Accept-Encoding": "gzip"})
+        try:
+            resp = urllib.request.urlopen(req, timeout=25)
+            status = resp.status
+        except urllib.error.HTTPError as e:
+            resp, status = e, e.code
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if attempt == 1:
+                time.sleep(1.0)
+                continue
+            raise WeReadError(f"连不上微信读书（{api_name}）：{getattr(e, 'reason', e)}")
+        break
     raw = resp.read()
     if resp.headers.get("Content-Encoding") == "gzip":
         raw = gzip.decompress(raw)
     try:
         r = json.loads(raw.decode("utf-8") or "{}")
     except ValueError:
-        raise WeReadError(f"Agent 接口 {api_name} 返回的不是 JSON")
-    code = r.get("errcode") if isinstance(r, dict) else None
+        r = None
+    if not isinstance(r, dict):
+        if status in (401, 403):
+            raise LoginExpired("API Key 无效或已失效")
+        raise WeReadError(f"{api_name} 返回的不是 JSON（HTTP {status}）")
+    code = r.get("errcode", r.get("errCode"))
+    msg = str(r.get("errmsg") or r.get("errMsg") or "")
+    if status in (401, 403) or (code not in (None, 0) and _looks_like_auth(code, msg)):
+        raise LoginExpired(msg or "API Key 无效或已失效")
     if code not in (None, 0):
-        raise WeReadError(f"Agent 接口 {api_name} 出错：{r.get('errmsg') or code}")
+        raise WeReadError(f"{api_name} 出错：{msg or code}")
+    if status >= 400:
+        raise WeReadError(f"{api_name} HTTP {status}")
+    if r.get("upgrade_info"):
+        _upgrade_note = r["upgrade_info"]
     return r
 
 
-def _plugin_api_key() -> str | None:
-    """Obsidian 微信读书插件里存着的 API Key（同一个账号），拿来兜底。
-    只有在 config.json 里填了 weread_plugin_data 才会读，默认不碰。"""
-    p = _config.load().plugin_data
-    if not p:
-        return None
+def _soft(api_name: str, key: str, **params) -> dict:
+    """可有可无的信息（书籍详情、目录、进度）：拿不到就算了，但 Key 失效要报出来。"""
     try:
-        d = json.loads(p.read_text(encoding="utf-8"))
-        return d.get("wereadApiKey") or None
-    except (OSError, ValueError):
-        return None
+        return _gateway(api_name, key, **params)
+    except LoginExpired:
+        raise
+    except (WeReadError, OSError):
+        return {}
 
 
-def ensure_api_key(session: dict, log=print) -> str | None:
-    """拿到可用的 Agent API Key：先用存着的，不行就用登录态向微信读书要一个，再不行用插件里的。"""
-    tried = []
-    for source in ("session", "fetch", "plugin"):
-        if source == "session":
-            key = session.get("api_key")
-        elif source == "fetch":
-            try:
-                r = _request("/api/skills/apikeyGet", session=session)
-                key = r.get("apikey")
-            except LoginExpired:
-                raise
-            except Exception as e:
-                log(f"  （向微信读书申请 API Key 失败：{e}）")
-                key = None
-        else:
-            key = _plugin_api_key()
-        if not key or key in tried:
-            continue
-        tried.append(key)
-        try:
-            _gateway("/user/notebooks", key, count=1)
-        except Exception as e:
-            log(f"  （API Key 来源 {source} 不可用：{e}）")
-            continue
-        if session.get("api_key") != key:
-            session["api_key"] = key
-            save_session(session)
-        return key
-    return None
+def fetch_notebooks(key: str, page_size: int = 100) -> list[dict]:
+    """所有有笔记的书。按 lastSort 游标翻页，直到 hasMore=0。"""
+    books, seen, last = [], set(), None
+    for _ in range(500):
+        params = {"count": page_size}
+        if last is not None:
+            params["lastSort"] = last
+        r = _gateway("/user/notebooks", key, **params)
+        page = [b for b in (r.get("books") or []) if b.get("bookId")]
+        for b in page:
+            if str(b["bookId"]) not in seen:
+                seen.add(str(b["bookId"]))
+                books.append(b)
+        nxt = page[-1].get("sort") if page else None
+        if not r.get("hasMore") or nxt is None or nxt == last:
+            break
+        last = nxt
+    return books
+
+
+def fetch_reviews(bid: str, key: str, page_size: int = 50) -> dict:
+    """这本书里我写的全部想法 / 点评。按 synckey 翻页 —— 一页默认只有 20 条。"""
+    out, seen, synckey = [], set(), 0
+    for _ in range(200):
+        r = _gateway("/review/list/mine", key, bookid=bid, synckey=synckey, count=page_size)
+        items = r.get("reviews") or []
+        for it in items:
+            rid = (it.get("review") or it).get("reviewId")
+            if rid and rid in seen:
+                continue
+            if rid:
+                seen.add(rid)
+            out.append(it)
+        nxt = r.get("synckey")
+        if not r.get("hasMore") or not items or nxt in (None, synckey):
+            break
+        synckey = nxt
+    return {"reviews": out}
+
+
+def _merge_readinfo(prog: dict, ri: dict) -> dict:
+    """/book/getprogress 缺的字段（累计时长、开始阅读日期等）用 /book/readinfo 补上。"""
+    pb = dict((prog or {}).get("book") or {})
+    detail = ri.get("readDetail") or {}
+    total = detail.get("totalReadingTime")
+    found = [v for v in (durations.progress_seconds(prog), durations.progress_seconds(ri),
+                         total if type(total) is int and total >= 0 else None) if v is not None]
+    if found:
+        pb["readingTime"] = max(found)
+    if not pb.get("startReadingTime") and ri.get("readingBookDate"):
+        pb["startReadingTime"] = ri["readingBookDate"]
+    if pb.get("progress") is None and ri.get("readingProgress") is not None:
+        pb["progress"] = ri["readingProgress"]
+    if not pb.get("finishTime") and ri.get("finishedDate"):
+        pb["finishTime"] = ri["finishedDate"]
+    if not pb.get("updateTime") and detail.get("lastReadingDate"):
+        pb["updateTime"] = detail["lastReadingDate"]
+    return dict(prog or {}, book=pb)
+
+
+def fetch_book_notes(bid: str, key: str, notebook: dict, log) -> tuple[dict, dict, list, dict, dict]:
+    """返回 (划线响应, 想法响应, 章节列表, 书籍信息, 阅读进度)。
+    划线或想法拉不全就抛异常：这本书这次不更新，本地文件原样保留。"""
+    hl = _gateway("/book/bookmarklist", key, bookId=bid)
+    try:
+        rv = fetch_reviews(bid, key)
+    except LoginExpired:
+        raise
+    except Exception as e:
+        if (notebook.get("reviewCount") or 0) > 0:
+            raise WeReadError(f"想法没拉下来（{e}），为了不丢想法，这本书先不更新")
+        rv = {"reviews": []}
+    ci = _soft("/book/chapterinfo", key, bookId=bid)
+    chapters = ci.get("chapters") or ci.get("updated") or hl.get("chapters") or []
+    meta = _soft("/book/info", key, bookId=bid)
+    prog = _soft("/book/getprogress", key, bookId=bid)
+    if not durations.progress_seconds(prog) or not (prog.get("book") or {}).get("startReadingTime"):
+        ri = _soft("/book/readinfo", key, bookId=bid)
+        if ri:
+            prog = _merge_readinfo(prog, ri)
+    return hl, rv, chapters, meta, prog
 
 
 def _describe(obj) -> str:
@@ -248,156 +360,30 @@ def _describe(obj) -> str:
     return type(obj).__name__
 
 
-def fetch_book_notes(bid: str, session: dict, key: str | None, log) -> tuple[dict, dict, list, dict, dict]:
-    """返回 (划线响应, 想法响应, 章节列表, 书籍信息, 阅读进度)。Agent 接口优先，失败再退回老接口。"""
-    hl = rv = None
-    chapters: list = []
-    meta: dict = {}
-    prog: dict = {}
-    if key:
-        try:
-            hl = _gateway("/book/bookmarklist", key, bookId=bid)
-        except Exception as e:
-            log(f"    Agent 划线接口失败：{e}")
-        try:
-            rv = _gateway("/review/list/mine", key, bookid=bid, synckey=0)
-        except Exception as e:
-            log(f"    Agent 想法接口失败：{e}")
-        try:
-            ci = _gateway("/book/chapterinfo", key, bookId=bid)
-            chapters = ci.get("chapters") or ci.get("updated") or []
-        except Exception:
-            pass
-        try:
-            meta = _gateway("/book/info", key, bookId=bid)
-        except Exception:
-            pass
-        try:
-            prog = _gateway("/book/getprogress", key, bookId=bid)
-        except Exception:
-            pass
-    if not (hl and hl.get("updated")):
-        try:
-            old = _request("/web/book/bookmarklist", params={"bookId": bid}, session=session)
-            if old.get("updated") or hl is None:
-                hl = old
-        except LoginExpired:
-            if hl is None:
-                raise
-        except (WeReadError, OSError) as e:
-            log(f"    老划线接口也失败：{e}")
-    if rv is None:
-        try:
-            rv = _request("/web/review/list", params={"bookId": bid, "listType": 11, "mine": 1,
-                                                      "synckey": 0}, session=session)
-        except (WeReadError, OSError):
-            rv = {}
-    if not chapters:
-        try:
-            ci = _request("/web/book/chapterInfos", method="POST", body={"bookIds": [bid]}, session=session)
-            chapters = ((ci.get("data") or [{}])[0].get("updated")) or []
-        except (WeReadError, OSError):
-            chapters = []
-    if not chapters:
-        chapters = (hl or {}).get("chapters") or []
-    if not meta.get("title"):
-        try:
-            meta = _request("/web/book/info", params={"bookId": bid}, session=session)
-        except (WeReadError, OSError):
-            meta = {}
-    if not durations.progress_seconds(prog):
-        try:
-            alternate = _request("/web/book/getProgress", params={"bookId": bid}, session=session)
-            if durations.progress_seconds(alternate) is not None or not prog:
-                prog = alternate
-        except (WeReadError, OSError):
-            pass
-    return hl or {}, rv or {}, chapters, meta, prog
-
-
-# ---------------------------------------------------------------- login
-
-def login_start() -> dict:
-    """拿一个登录 uid；二维码内容就是 confirm 链接，用微信扫。"""
-    r = _request("/api/auth/getLoginUid")
-    uid = r.get("uid")
-    if not uid:
-        raise WeReadError("没拿到登录二维码，请稍后再试")
-    return {"uid": uid, "qr": f"{WEREAD}/web/confirm?uid={uid}"}
-
-
-def login_poll(uid: str, otp: str = "") -> dict:
-    """长轮询等待扫码（微信读书那边最多挂 60 秒）。
-
-    返回 {"state": ...}：
-      ok           登录成功（已保存）
-      waiting      还没扫 / 还没确认，前端接着轮询
-      need_otp     手机上显示了 4 位验证码，要在页面里输入
-      otp_wrong    验证码不对
-      otp_expired  验证码过期，要刷新二维码
-      expired      二维码过期
-    """
-    try:
-        r = _request("/api/auth/getLoginInfo", params={"uid": uid, "otp": otp or ""}, timeout=65)
-    except (urllib.error.URLError, TimeoutError, OSError):
-        return {"state": "waiting"}
-    if r.get("succeed") and r.get("webLoginVid") and r.get("accessToken"):
-        session = {
-            "cookies": {"wr_vid": str(r["webLoginVid"]), "wr_skey": r["accessToken"]},
-            "vid": str(r["webLoginVid"]),
-            "login_at": datetime.now().isoformat(timespec="seconds"),
-        }
-        session.update(fetch_user(session))
-        save_session(session)
-        try:
-            ensure_api_key(session, log=lambda *_: None)
-        except Exception:
-            pass
-        return {"state": "ok", "user": public_user(session)}
-    code = r.get("logicCode") or ""
-    return {
-        "NEED_OTP": {"state": "need_otp"},
-        "OTP_NOT_MATCH": {"state": "otp_wrong"},
-        "OTP_EXPIRED": {"state": "otp_expired"},
-        "LOGIN_TIMEOUT": {"state": "expired"},
-    }.get(code, {"state": "waiting"})
-
-
-def fetch_user(session: dict) -> dict:
-    out = {}
-    for path, params in (("/api/userInfo", {"userVid": session["vid"]}),
-                         ("/web/user", {"userVid": session["vid"]})):
-        try:
-            u = _request(path, params=params, session=session)
-        except Exception:
-            continue
-        u = u.get("value", u) if isinstance(u, dict) else {}
-        if u.get("name"):
-            out["name"] = u.get("name")
-            out["avatar"] = u.get("avatar") or ""
-            break
-    return out
-
+# ---------------------------------------------------------------- 账号状态
 
 def public_user(session: dict | None) -> dict | None:
     if not session:
         return None
     return {"name": session.get("name") or "微信读书用户", "avatar": session.get("avatar") or "",
-            "login_at": session.get("login_at")}
+            "saved_at": session.get("saved_at"), "source": session.get("source") or ""}
 
 
 def check_login() -> dict:
-    """用笔记本列表接口验证登录是否还有效。"""
+    """用 /user 验证 Key 还能不能用（顺便更新昵称和头像）。"""
     s = load_session()
     if not s:
         return {"logged_in": False}
     try:
-        nb = _request("/api/user/notebook", session=s)
+        u = _gateway("/user", s["api_key"])
     except LoginExpired:
         return {"logged_in": False, "expired": True, "user": public_user(s)}
-    except Exception as e:  # 网络问题：不算掉线
+    except Exception as e:  # 网络问题：不算失效
         return {"logged_in": True, "user": public_user(s), "warning": str(e)}
-    return {"logged_in": True, "user": public_user(s), "books": len(nb.get("books") or [])}
+    if u.get("name") and (u.get("name") != s.get("name") or u.get("avatar") != s.get("avatar")):
+        s.update(name=u.get("name"), avatar=u.get("avatar") or "")
+        save_session(s)
+    return {"logged_in": True, "user": public_user(s)}
 
 
 # ---------------------------------------------------------------- markdown
@@ -421,8 +407,14 @@ def fm_value(v) -> str:
 
 def fmt_time(ts) -> str:
     try:
-        return datetime.fromtimestamp(int(ts)).strftime("%Y-%m-%d %H:%M:%S")
-    except (TypeError, ValueError, OSError):
+        ts = int(ts)
+    except (TypeError, ValueError):
+        return ""
+    if ts <= 0:  # 没有日期时接口给 0；以前会被写成 1970-01-01（美国时区是 1969-12-31）
+        return ""
+    try:
+        return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
+    except (ValueError, OSError, OverflowError):
         return ""
 
 
@@ -596,11 +588,24 @@ def _frontmatter_counts(p: Path) -> tuple[int | None, int | None]:
     return grab("noteCount"), grab("reviewCount")
 
 
+def _needs_update(st: dict, b: dict) -> bool:
+    same_counts = st.get("noteCount") == b.get("noteCount") and st.get("reviewCount") == b.get("reviewCount")
+    if st.get("api") == "agent":
+        return not same_counts or st.get("sort") != b.get("sort")
+    # 旧版按网页接口记下的状态：sort 的口径不一定一样，只比条数，免得第一次全部重拉
+    return not same_counts
+
+
+def _state_entry(b: dict, path: Path) -> dict:
+    return {"sort": b.get("sort"), "noteCount": b.get("noteCount"),
+            "reviewCount": b.get("reviewCount"), "file": path.name, "api": "agent"}
+
+
 def refresh_times(cfg, progress, log):
-    """Explicit progress-only check. Never re-render or overwrite the Markdown vault."""
-    session = load_session()
-    if not session:
-        raise LoginExpired("请登录微信读书")
+    """只核对阅读时长：逐本查累计时长，写进缓存。不重写任何 Markdown。"""
+    key, _src = current_key()
+    if not key:
+        raise LoginExpired("还没有填微信读书 API Key")
     if cfg.is_sample:
         raise WeReadError("示例书库不使用微信读书时长")
     path = cfg.file("reading_times.json")
@@ -616,15 +621,21 @@ def refresh_times(cfg, progress, log):
         progress(checked, len(books), b["title"])
         value = None
         try:
-            data = _request("/web/book/getProgress", params={"bookId": bid}, session=session, timeout=10)
-            value = durations.progress_seconds(data)
+            value = durations.progress_seconds(_gateway("/book/getprogress", key, bookId=bid))
+        except LoginExpired:
+            raise
         except (WeReadError, OSError):
             pass
-        if not value and session.get("api_key"):
+        if not value:  # 0 有时只是占位，再问一次单书阅读明细
             try:
-                alternate = durations.progress_seconds(_gateway("/book/getprogress", session["api_key"], bookId=bid))
-                if alternate is not None:
-                    value = alternate
+                ri = _gateway("/book/readinfo", key, bookId=bid)
+                total = (ri.get("readDetail") or {}).get("totalReadingTime")
+                found = [v for v in (durations.progress_seconds(ri),
+                                     total if type(total) is int and total >= 0 else None) if v is not None]
+                if found and (value is None or max(found) > value):
+                    value = max(found)
+            except LoginExpired:
+                raise
             except (WeReadError, OSError):
                 pass
         checked += 1
@@ -648,16 +659,17 @@ def refresh_times(cfg, progress, log):
 def sync(full: bool = False, log=print, progress=lambda done, total, title: None) -> dict:
     session = load_session()
     if not session:
-        raise LoginExpired("还没有登录微信读书")
+        raise LoginExpired("还没有填微信读书 API Key")
     if _config.load().is_sample:
         raise WeReadError("现在用的是示例数据。先运行 python3 -m rizhi use <你的笔记文件夹>（可以是空文件夹），"
                           "同步下来的笔记会存进那里。")
     vault = vault_dir()
     if not vault.is_dir():
         raise WeReadError(f"找不到笔记库：{vault}")
+    key = session["api_key"]
+    log(f"用微信读书官方 API Key（{SOURCE_LABEL.get(session.get('source'), '')}）")
 
-    nb = _request("/api/user/notebook", session=session)
-    books = [b for b in (nb.get("books") or []) if b.get("bookId")]
+    books = fetch_notebooks(key)
     log(f"微信读书笔记本里有 {len(books)} 本书")
 
     try:
@@ -675,23 +687,19 @@ def sync(full: bool = False, log=print, progress=lambda done, total, title: None
             todo.append(b)
             continue
         if st:
-            if st.get("sort") != b.get("sort") or st.get("noteCount") != b.get("noteCount") \
-                    or st.get("reviewCount") != b.get("reviewCount"):
+            if _needs_update(st, b):
                 todo.append(b)
             continue
         # 第一次用本工具：如果 Obsidian 插件同步过的文件里条数一致，就当它是最新的
         nc, rc = _frontmatter_counts(path)
         if nc == b.get("noteCount") and (rc is None or rc == b.get("reviewCount")):
-            state[bid] = {"sort": b.get("sort"), "noteCount": b.get("noteCount"),
-                          "reviewCount": b.get("reviewCount"), "file": path.name}
+            state[bid] = _state_entry(b, path)
         else:
             todo.append(b)
 
     log(f"需要更新 {len(todo)} 本" + ("（全量）" if full else "（只拉有变化的）"))
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     written, created, failed, skipped = [], [], [], []
-    key = ensure_api_key(session, log=log)
-    log("使用微信读书 Agent 接口" if key else "没拿到 API Key，退回老接口（可能拉不全）")
     used_names = {p.name for p in vault.glob("*.md")}
 
     for i, b in enumerate(todo, 1):
@@ -699,12 +707,12 @@ def sync(full: bool = False, log=print, progress=lambda done, total, title: None
         title = (b.get("book") or {}).get("title") or bid
         progress(i - 1, len(todo), title)
         try:
-            hl, rv, chapters, meta, prog = fetch_book_notes(bid, session, key, log)
+            hl, rv, chapters, meta, prog = fetch_book_notes(bid, key, b, log)
             if not meta.get("title"):
                 meta = dict(b.get("book") or {}, **{k: v for k, v in meta.items() if v})
             meta.setdefault("bookId", bid)
             highlights = hl.get("updated") or []
-            # An incomplete progress response must not erase the previous cumulative counter.
+            # 进度接口偶尔返回不完整的时长：不能把以前记下的累计时长改小
             prior = existing.get(bid)
             if prior and prior.exists():
                 raw = parse_frontmatter(prior.read_text(encoding="utf-8")).metadata
@@ -723,7 +731,7 @@ def sync(full: bool = False, log=print, progress=lambda done, total, title: None
         # 保险 1：微信读书说这本书有笔记，却一条划线都没拿到 —— 绝不写文件
         if n == 0 and (b.get("noteCount") or 0) > 0:
             failed.append(title)
-            log(f"  ✗ 《{title}》：微信读书说有 {b.get('noteCount')} 条笔记，但没拿到划线，"
+            log(f"  ✗ 《{title}》：微信读书说有 {b.get('noteCount')} 条划线，但没拿到，"
                 f"跳过（返回结构 {_describe(hl)}）")
             continue
         # 保险 2：新拉到的划线比本地文件里的少 —— 不覆盖，保留本地
@@ -749,41 +757,54 @@ def sync(full: bool = False, log=print, progress=lambda done, total, title: None
             path.write_text(md, encoding="utf-8")
             written.append(title)
             log(f"  ✓ 《{title}》 {n} 条划线")
-        state[bid] = {"sort": b.get("sort"), "noteCount": b.get("noteCount"),
-                      "reviewCount": b.get("reviewCount"), "file": path.name}
+        state[bid] = _state_entry(b, path)
         time.sleep(0.12)  # 别把人家接口打太狠
 
     progress(len(todo), len(todo), "")
+    if _upgrade_note:
+        log(f"（微信读书提示接口有新版本：{str(_upgrade_note)[:200]}。不影响这次同步。）")
     _state_file().parent.mkdir(parents=True, exist_ok=True)
     _state_file().write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
     session["last_sync"] = datetime.now().isoformat(timespec="seconds")
     save_session(session)
     return {"books_total": len(books), "checked": len(todo), "updated": written,
-            "created": created, "failed": failed, "skipped": skipped, "api": "agent" if key else "web",
+            "created": created, "failed": failed, "skipped": skipped, "api": "agent",
             "backup": str(_backup_dir() / stamp) if any(t not in created for t in written) else None}
 
 
 # ---------------------------------------------------------------- cli
 
 def cli(a) -> int:
-    if a.cmd == "login":
-        s = login_start()
-        print("用微信扫这个链接生成的二维码（或把链接发到手机微信里点开）：\n  " + s["qr"])
-        while True:
-            r = login_poll(s["uid"])
-            if r["state"] == "ok":
-                print("登录成功：", r["user"]["name"]); return 0
-            if r["state"] == "need_otp":
-                r = login_poll(s["uid"], input("手机上显示的 4 位验证码：").strip())
-                if r["state"] == "ok":
-                    print("登录成功：", r["user"]["name"]); return 0
-            if r["state"] in ("expired", "otp_expired"):
-                print("二维码过期了，重新运行一次。"); return 1
+    if a.cmd in ("key", "login"):
+        raw = getattr(a, "key", None)
+        if not raw:
+            import getpass
+            print(f"1. 打开 {KEY_PAGE} ，用手机微信扫码登录")
+            print("2. 点「复制 Key」（wrk- 开头）")
+            raw = getpass.getpass("3. 粘贴到这里，回车（输入时不显示）：")
+        try:
+            u = save_key(raw)
+        except WeReadError as e:
+            print(e)
+            print(f"官方页面：{KEY_PAGE}")
+            return 1
+        print(f"已保存。微信读书账号：{u['name']}")
+        return 0
     if a.cmd == "logout":
-        clear_session(); print("已退出"); return 0
+        clear_session()
+        key, src = current_key()
+        print("已删除本机保存的 API Key。")
+        if key:
+            print(f"注意：{SOURCE_LABEL[src]}里还有一个 Key，日知会继续用它。")
+        return 0
     if a.cmd == "status":
-        print(json.dumps(check_login(), ensure_ascii=False, indent=2)); return 0
+        print(json.dumps(check_login(), ensure_ascii=False, indent=2))
+        return 0
     if a.cmd == "sync":
-        print(json.dumps(sync(full=a.full), ensure_ascii=False, indent=2)); return 0
+        try:
+            print(json.dumps(sync(full=a.full), ensure_ascii=False, indent=2))
+        except LoginExpired as e:
+            print(f"{e}。先运行 python3 -m rizhi weread key")
+            return 1
+        return 0
     return 1
-

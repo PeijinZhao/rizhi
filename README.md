@@ -85,7 +85,7 @@ python3 -m rizhi use ~/你的笔记文件夹
 笔记文件夹从哪来，有三种办法：
 
 1. **Obsidian 的微信读书插件（推荐）**：在 Obsidian 社区插件里搜 `weread`，装上 Weread Plugin，扫码登录后同步。插件默认模板生成的笔记可以直接用。
-2. **日知自带的微信读书同步（实验性）**：不用 Obsidian，在页面里扫码登录微信读书，把划线直接拉进笔记文件夹。它用的不是微信读书公开承诺稳定的接口，可能随时失效，使用前请看 [docs/微信读书同步.md](docs/微信读书同步.md) 里的风险说明。
+2. **日知自带的微信读书同步（实验性）**：不用 Obsidian。到微信读书官方页面扫码拿一个 API Key，粘贴进日知，就能把划线和想法直接拉进笔记文件夹。只用官方开放的接口，不保存微信登录信息。见 [docs/微信读书同步.md](docs/微信读书同步.md)。
 3. **自己写或从别处转换**：格式很简单，见 [docs/笔记格式.md](docs/笔记格式.md)。Kindle、多看等导出的笔记，转成这个格式就能用。
 
 想换回示例数据：`python3 -m rizhi use --sample`。
@@ -100,7 +100,7 @@ python3 -m rizhi use ~/你的笔记文件夹
 | 阅读时长 | 来自笔记；核对过的结果存在 `data/reading_times.json` |
 | 生成的检索台 | `data/日知.html`，可以随时重建 |
 | 本地服务的密钥 | `data/spaces.key`，检索台页面里也带着它 |
-| 微信读书登录信息（如果用了同步） | `data/weread/session.json`，只在你电脑上 |
+| 微信读书 API Key（如果用了同步） | `data/weread/session.json`，只在你电脑上 |
 
 `data/` 和 `config.json` 都在 `.gitignore` 里，不会被提交。换电脑时把 `data/` 整个拷过去就行。`data/` 文件夹和生成的页面都别发给别人。
 

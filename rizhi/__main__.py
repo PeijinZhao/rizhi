@@ -8,7 +8,7 @@
     python3 -m rizhi serve           # 在前台运行本地服务（调试用）
     python3 -m rizhi stop            # 停掉后台的本地服务
     python3 -m rizhi status          # 看看现在用的是哪个笔记文件夹
-    python3 -m rizhi weread login|logout|status|sync [--full]   # 微信读书同步（实验性）
+    python3 -m rizhi weread key|logout|status|sync [--full]     # 微信读书同步（实验性，用官方 API Key）
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ for _s in (sys.stdout, sys.stderr):
 
 from . import config as _config  # noqa: E402
 
-SERVER_VERSION = "8"
+SERVER_VERSION = "9"
 
 
 # ---------------------------------------------------------------- helpers
@@ -201,7 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--sample", action="store_true", help="换回示例数据")
     wp = sub.add_parser("weread", help="微信读书同步（实验性）")
     wsub = wp.add_subparsers(dest="wcmd", required=True)
-    wsub.add_parser("login")
+    wk = wsub.add_parser("key", help="保存微信读书官方 API Key（不带参数时会提示粘贴，输入不显示）")
+    wk.add_argument("key", nargs="?")
+    wl = wsub.add_parser("login", help="同 key")
+    wl.add_argument("key", nargs="?")
     wsub.add_parser("logout")
     wsub.add_parser("status")
     ws_sync = wsub.add_parser("sync")

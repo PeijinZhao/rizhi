@@ -1,10 +1,12 @@
-/* ---------- 同步中心：扫码登录微信读书 · 一键更新 · 一键并入 ----------
+/* ---------- 同步中心：微信读书官方 API Key · 一键更新 · 一键并入 ----------
    检索台是本地文件；它通过隐藏 iframe（本机 127.0.0.1 上的 bridge.html）和
    rizhi/server.py 说话。服务没开时，这里只会显示怎么开启。 */
-/*__QRLIB__*/
 const RB_ORIGIN = "http://127.0.0.1:__PORT__";
 const RB_LOADED = Date.now();
-const SYNC = {open:false, conn:"idle", st:null, login:null, job:null, jobT:null, full:false, busy:"", msg:""};
+const SYNC = {open:false, conn:"idle", st:null, job:null, jobT:null, full:false, busy:"", msg:"",
+  keyDraft:"", keyBusy:false, keyErr:"", keyEdit:false};
+const WR_KEY_PAGE = "https://weread.qq.com/r/weread-skills";
+const WR_SRC = {saved:"已连接", env:"Key 来自环境变量 WEREAD_API_KEY", plugin:"Key 来自 Obsidian 微信读书插件"};
 let bridgeFrame = null, bridgeHold = null, bridgeSeq = 0;
 const bridgeWait = new Map();
 window.addEventListener("message", function(ev){
@@ -79,52 +81,27 @@ function openSync(){
   SYNC.open = true;
   document.documentElement.classList.add("syncopen");
   renderSync();
-  bridgeConnect(SYNC.conn !== "online").then(function(){ return refreshStatus(true); }).then(function(){
-    if(SYNC.login && SYNC.login.state === "paused"){ SYNC.login.state = "waiting"; loginPoll(); }
-  });
+  bridgeConnect(SYNC.conn !== "online").then(function(){ return refreshStatus(true); });
 }
 function closeSync(){
   SYNC.open = false;
   document.documentElement.classList.remove("syncopen");
-  if(SYNC.login && SYNC.login.state === "waiting") SYNC.login.state = "paused";
 }
 
-/* ---- 扫码登录 ---- */
-function loginStart(){
-  SYNC.login = {state:"loading"}; renderSync();
-  api("POST", "/api/login/start").then(function(r){
-    if(!r.ok){ SYNC.login = {state:"error", err:(r.data && r.data.error) || "网络不通"}; renderSync(); return; }
-    SYNC.login = {uid:r.data.uid, qr:r.data.qr, state:"waiting", otp:"", born:Date.now()};
-    renderSync(); loginPoll();
+/* ---- 微信读书 API Key ---- */
+function focusKey(){ setTimeout(function(){ const i = document.getElementById("sdKey"); if(i) i.focus(); }, 30); }
+function keySave(){
+  const inp = document.getElementById("sdKey");
+  if(inp) SYNC.keyDraft = inp.value;
+  if(!SYNC.keyDraft.trim()){ SYNC.keyErr = "先把 Key 粘贴进来"; renderSync(); focusKey(); return; }
+  SYNC.keyBusy = true; SYNC.keyErr = ""; renderSync();
+  api("POST", "/api/weread/key", {key:SYNC.keyDraft}).then(function(r){
+    SYNC.keyBusy = false;
+    if(!r.ok){ SYNC.keyErr = (r.data && r.data.error) || "本地服务没响应"; renderSync(); focusKey(); return; }
+    SYNC.keyDraft = ""; SYNC.keyErr = ""; SYNC.keyEdit = false;
+    toast("已连接微信读书：" + ((r.data.user || {}).name || ""));
+    refreshStatus(false);
   });
-}
-function loginPoll(){
-  const L = SYNC.login;
-  if(!L || L.inflight || !L.uid) return;
-  if(Date.now() - L.born > 5*60*1000){ L.state = "expired"; renderSync(); return; }
-  L.inflight = true;
-  api("POST", "/api/login/poll", {uid:L.uid, otp:L.otp || ""}).then(function(r){
-    L.inflight = false;
-    if(SYNC.login !== L) return;
-    const s = r.ok ? (r.data.state || "waiting") : "neterr";
-    if(s === "ok"){ SYNC.login = null; toast("登录成功：" + ((r.data.user||{}).name || "")); refreshStatus(false); return; }
-    if(s === "need_otp"){ L.state = "need_otp"; L.otp = ""; renderSync(); focusOtp(); return; }
-    if(s === "otp_wrong"){ L.state = "need_otp"; L.otp = ""; L.otpErr = "验证码不对，再输一次"; renderSync(); focusOtp(); return; }
-    if(s === "expired" || s === "otp_expired"){ L.state = "expired"; renderSync(); return; }
-    if(s === "neterr"){ L.state = "error"; L.err = "连不上本地服务"; renderSync(); return; }
-    if(L.state === "paused" || !SYNC.open){ L.state = "paused"; return; }
-    setTimeout(loginPoll, 400);
-  });
-}
-function focusOtp(){ setTimeout(function(){ const i = document.querySelector(".sd-otp input"); if(i) i.focus(); }, 30); }
-function drawQR(){
-  const L = SYNC.login, cv = document.getElementById("sdQR");
-  if(!L || !L.qr || !cv) return;
-  const m = rbQR(L.qr), q = 0, s = Math.floor(172*2/m.size);
-  cv.width = cv.height = m.size*s;
-  const g = cv.getContext("2d");
-  g.fillStyle = "#fff"; g.fillRect(0,0,cv.width,cv.height); g.fillStyle = "#111";
-  for(let y=0;y<m.size;y++) for(let x=0;x<m.size;x++) if(m.get(x,y)) g.fillRect((x+q)*s,(y+q)*s,s,s);
 }
 
 /* ---- 一键更新 ---- */
@@ -133,7 +110,7 @@ function startUpdate(fetchRemote, times=false){
   api("POST", "/api/update", {fetch:fetchRemote, full:SYNC.full,times:times}).then(function(r){
     SYNC.busy = "";
     if(!r.ok){
-      if(r.data && r.data.error === "login"){ toast("先扫码登录微信读书"); if(SYNC.st) SYNC.st.logged_in = false; }
+      if(r.data && r.data.error === "login"){ toast("先粘贴微信读书 API Key"); if(SYNC.st) SYNC.st.logged_in = false; }
       else toast("没能开始：" + ((r.data && r.data.error) || "本地服务没响应"));
       renderSync(); return;
     }
@@ -179,6 +156,7 @@ const STEP_IC = {pending:"○", done:"✓", skipped:"–", error:"✕"};
 function renderSync(){
   const el = document.getElementById("syncBody"); if(!el) return;
   const st = SYNC.st || {}, job = SYNC.job, running = job && job.status === "running";
+  const keyFocus = document.activeElement && document.activeElement.id === "sdKey";
   let h = '<div class="sd-head"><h3>更新与导入</h3>';
   const lu = st.last_update && st.last_update.at;
   h += '<span class="sd-sub">' + (lu ? "上次更新 " + ago(lu) : "") + '</span>';
@@ -214,18 +192,19 @@ function renderSync(){
   // 微信读书（实验性）
   h += '<div class="sd-card"><h4>微信读书同步<span class="sd-tag">实验性</span></h4>';
   if(!store.get("rb_weread_ok", false)){
-    h += '<div class="sd-note" style="margin-top:0">扫码登录微信读书后，可以把新划线直接拉进笔记文件夹，不用经过 Obsidian。</div>' +
-      '<div class="sd-risk">用的是微信读书网页版和它给 AI 工具开放的接口，都不是公开承诺长期稳定的接口：随时可能改版失效，也不能排除账号受限的可能。登录信息只保存在你这台电脑上。本项目与微信读书、腾讯无关。</div>' +
-      '<button class="sd-go ghost" data-sact="weread-ok">我了解风险，启用</button>';
+    h += '<div class="sd-note" style="margin-top:0">填上微信读书官方的 API Key 后，可以把新划线直接拉进笔记文件夹，不用经过 Obsidian。</div>' +
+      '<div class="sd-risk">用的是微信读书官方开放给 AI 工具的接口（和官方 Skill 是同一套），日知不做网页扫码登录，也不保存微信登录信息。接口由微信读书维护，以后仍可能调整。Key 只保存在你这台电脑上。本项目与微信读书、腾讯无关。</div>' +
+      '<button class="sd-go ghost" data-sact="weread-ok">启用</button>';
   } else if(st.sample){
-    h += '<div class="sd-note" style="margin-top:0">同步下来的笔记要存进你自己的笔记文件夹。先在终端运行 <code>python3 -m rizhi use 一个文件夹</code>（可以是空文件夹），再回来登录。</div>';
+    h += '<div class="sd-note" style="margin-top:0">同步下来的笔记要存进你自己的笔记文件夹。先在终端运行 <code>python3 -m rizhi use 一个文件夹</code>（可以是空文件夹），再回来填 Key。</div>';
   } else {
-    if(st.logged_in && !SYNC.login){
+    if(st.logged_in && !SYNC.keyEdit){
       const u = st.user || {};
       h += '<div class="sd-row"><div class="sd-avatar" style="' + (u.avatar ? 'background-image:url(' + escapeHtml(u.avatar) + ')' : '') + '">' + (u.avatar ? "" : "读") + '</div>' +
-        '<div><div class="sd-name">' + escapeHtml(u.name || "已登录") + '</div><div class="sd-meta">已登录' +
+        '<div><div class="sd-name">' + escapeHtml(u.name || "微信读书") + '</div><div class="sd-meta">' + escapeHtml(WR_SRC[u.source] || "已连接") +
         (st.last_sync ? ' · 上次拉取 ' + ago(st.last_sync) : '') + '</div></div>' +
-        '<span class="spacer" style="flex:1"></span><button class="sd-link" data-sact="logout">退出</button></div>';
+        '<span class="spacer" style="flex:1"></span><span class="sd-acts"><button class="sd-link" data-sact="key-edit">换 Key</button>' +
+        (u.source === "saved" ? '<button class="sd-link" data-sact="logout">移除</button>' : '') + '</span></div>';
       if(!running){
         h += '<div style="margin-top:14px"><button class="sd-go" data-sact="update" ' + (SYNC.busy === "update" ? "disabled" : "") + '>' +
           (SYNC.busy === "update" && SYNC.fetching ? '<span class="sd-spin" style="border-top-color:#fff"></span>' : "拉取新划线并重建") + '</button></div>' +
@@ -234,7 +213,7 @@ function renderSync(){
           '<div class="sd-opts"><label><input type="checkbox" data-sact="full" ' + (SYNC.full ? "checked" : "") + '> 全部重新拉取（慢，一般不用）</label></div>';
       }
     } else {
-      h += loginBlock(st);
+      h += keyBlock(st);
     }
     h += '<div class="sd-note"><button class="sd-link" data-sact="weread-off">不用这个功能了</button></div>';
   }
@@ -244,29 +223,23 @@ function renderSync(){
 
   h += importCard(true);
   el.innerHTML = h;
-  drawQR();
+  if(keyFocus){ const i = document.getElementById("sdKey"); if(i && !i.disabled){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
-function loginBlock(st){
-  const L = SYNC.login;
-  if(!L){
-    return (st.expired ? '<div class="sd-err" style="margin-bottom:10px">登录已过期，重新扫一下就好。</div>' : '') +
-      '<div class="sd-note" style="margin:0 0 12px">用手机微信扫码登录后，就能一键把新划线拉进来。登录信息只保存在这台电脑上。</div>' +
-      '<button class="sd-go ghost" data-sact="login">显示登录二维码</button>';
-  }
-  if(L.state === "loading") return '<div class="sd-qr"><div class="sd-qrbox"><div class="sd-qrover"><span class="sd-spin"></span></div></div></div>';
-  if(L.state === "error") return '<div class="sd-err">拿不到二维码：' + escapeHtml(L.err || "") + '</div><div style="margin-top:10px"><button class="minibtn" data-sact="login">重试</button></div>';
-  if(L.state === "need_otp"){
-    return '<div class="sd-qr"><div class="sd-qrhint">手机上显示了一个 <b>4 位验证码</b>，输在这里：</div>' +
-      '<div class="sd-otp">' + [0,1,2,3].map(function(i){ return '<input inputmode="numeric" maxlength="1" data-otp="'+i+'">'; }).join("") + '</div>' +
-      (L.otpErr ? '<div class="sd-err">' + escapeHtml(L.otpErr) + '</div>' : '') +
-      '<button class="sd-link" data-sact="login-cancel">取消</button></div>';
-  }
-  const expired = L.state === "expired";
-  return '<div class="sd-qr"><div class="sd-qrbox"><canvas id="sdQR"></canvas>' +
-    (expired ? '<div class="sd-qrover" data-sact="login">二维码已过期<b>点击刷新</b></div>' : '') + '</div>' +
-    '<div class="sd-qrhint">打开手机<b>微信</b>扫一扫，在手机上点「确认登录」' +
-    '<small>扫完这里会自动继续，不用点任何东西</small></div>' +
-    '<button class="sd-link" data-sact="login-cancel">取消</button></div>';
+function keyBlock(st){
+  let h = "";
+  if(st.expired && !SYNC.keyEdit) h += '<div class="sd-err" style="margin-bottom:10px">现在这个 Key 用不了了（可能在官方页面重新生成过），粘贴新的就好。</div>';
+  h += '<ol class="sd-howto">' +
+    '<li>打开微信读书的 <a href="' + WR_KEY_PAGE + '" target="_blank" rel="noopener">API Key 页面</a>，用手机微信扫码登录</li>' +
+    '<li>点「复制 Key」，Key 以 <code>wrk-</code> 开头</li>' +
+    '<li>粘贴到下面，点「保存」</li></ol>';
+  h += '<div class="sd-keyrow"><input id="sdKey" type="password" autocomplete="off" spellcheck="false" placeholder="wrk-…" aria-label="微信读书 API Key" value="' +
+    escapeHtml(SYNC.keyDraft || "") + '"' + (SYNC.keyBusy ? " disabled" : "") + '>' +
+    '<button class="minibtn" data-sact="key-save"' + (SYNC.keyBusy ? " disabled" : "") + '>' +
+    (SYNC.keyBusy ? '<span class="sd-spin"></span>' : "保存") + '</button></div>';
+  if(SYNC.keyErr) h += '<div class="sd-err" style="margin-top:8px">' + escapeHtml(SYNC.keyErr) + '</div>';
+  h += '<div class="sd-note">保存前会先用这个 Key 问一下微信读书，确认能用。Key 只存在这台电脑上（数据文件夹里的 <code>weread/session.json</code>），别发给别人。' +
+    (SYNC.keyEdit ? ' <button class="sd-link" data-sact="key-cancel">取消</button>' : '') + '</div>';
+  return h;
 }
 function jobBlock(job){
   let h = '<ul class="sd-steps">';
@@ -294,8 +267,8 @@ function jobBlock(job){
       (upd.length > 8 ? '<li>…等 ' + upd.length + ' 本</li>' : '') + '</ul>';
     h += '<div style="margin-top:12px"><button class="sd-go" data-sact="reload">载入新数据</button></div></div>';
   } else if(job.status === "error"){
-    h += '<div class="sd-done" style="background:var(--tag-bg)"><b>' + (job.error === "login" ? "登录过期了" : "没有完成") + '</b>' +
-      '<div class="sd-meta">' + (job.error === "login" ? "在上面重新扫码后再试一次。" : "之前的数据没有被覆盖，可以展开日志看看原因。") + '</div></div>';
+    h += '<div class="sd-done" style="background:var(--tag-bg)"><b>' + (job.error === "login" ? "API Key 用不了了" : "没有完成") + '</b>' +
+      '<div class="sd-meta">' + (job.error === "login" ? "在上面重新粘贴 Key 后再试一次。" : "之前的数据没有被覆盖，可以展开日志看看原因。") + '</div></div>';
   }
   if(job.log && job.log.length){
     h += '<details' + (job.status === "error" && job.error !== "login" ? " open" : "") + '><summary>运行日志</summary><pre>' + escapeHtml(job.log.join("\n")) + '</pre></details>';
@@ -328,14 +301,15 @@ function importCard(online){
     const a = t.dataset.sact;
     if(a === "close") closeSync();
     else if(a === "retry"){ SYNC.st = null; renderSync(); bridgeConnect(true).then(function(){ return refreshStatus(true); }).then(renderSync); }
-    else if(a === "login") loginStart();
-    else if(a === "login-cancel"){ SYNC.login = null; renderSync(); }
-    else if(a === "logout"){ api("POST", "/api/logout").then(function(){ toast("已退出微信读书"); refreshStatus(false); }); }
+    else if(a === "key-save") keySave();
+    else if(a === "key-edit"){ SYNC.keyEdit = true; SYNC.keyErr = ""; renderSync(); focusKey(); }
+    else if(a === "key-cancel"){ SYNC.keyEdit = false; SYNC.keyDraft = ""; SYNC.keyErr = ""; renderSync(); }
+    else if(a === "logout"){ api("POST", "/api/logout").then(function(){ toast("已移除这台电脑上保存的 Key"); refreshStatus(true); }); }
     else if(a === "time-only"){ SYNC.fetching=true;startUpdate(true,true); }
     else if(a === "update"){ SYNC.fetching = true; startUpdate(true); }
     else if(a === "localonly"){ SYNC.fetching = false; startUpdate(false); }
     else if(a === "weread-ok"){ store.set("rb_weread_ok", true); renderSync(); }
-    else if(a === "weread-off"){ store.set("rb_weread_ok", false); if(SYNC.st && SYNC.st.logged_in) api("POST", "/api/logout").then(function(){ refreshStatus(false); }); renderSync(); }
+    else if(a === "weread-off"){ store.set("rb_weread_ok", false); if(SYNC.st && SYNC.st.logged_in && (SYNC.st.user || {}).source === "saved") api("POST", "/api/logout").then(function(){ refreshStatus(false); }); renderSync(); }
     else if(a === "reload") location.reload();
     else if(a === "import") importLocal();
   });
@@ -343,19 +317,10 @@ function importCard(online){
     if(ev.target.dataset.sact === "full") SYNC.full = ev.target.checked;
   });
   drawer.addEventListener("input", function(ev){
-    const t = ev.target; if(t.dataset.otp === undefined) return;
-    t.value = t.value.replace(/\D/g, "").slice(-1);
-    const all = Array.from(drawer.querySelectorAll(".sd-otp input"));
-    if(t.value && all[+t.dataset.otp + 1]) all[+t.dataset.otp + 1].focus();
-    const code = all.map(function(i){ return i.value; }).join("");
-    if(code.length === 4 && SYNC.login){
-      SYNC.login.otp = code; SYNC.login.otpErr = ""; SYNC.login.state = "waiting";
-      renderSync(); loginPoll();
-    }
+    if(ev.target.id === "sdKey"){ SYNC.keyDraft = ev.target.value; if(SYNC.keyErr){ SYNC.keyErr = ""; } }
   });
   drawer.addEventListener("keydown", function(ev){
-    const t = ev.target; if(t.dataset.otp === undefined || ev.key !== "Backspace" || t.value) return;
-    const prev = drawer.querySelectorAll(".sd-otp input")[+t.dataset.otp - 1]; if(prev){ prev.focus(); prev.value = ""; }
+    if(ev.target.id === "sdKey" && ev.key === "Enter"){ ev.preventDefault(); keySave(); }
   });
   // 打开页面时悄悄看一眼服务在不在，只用来点亮右上角的小圆点
   setTimeout(function(){ bridgeConnect().then(function(ok){ if(ok) refreshStatus(false); else syncDot(); }); }, 700);

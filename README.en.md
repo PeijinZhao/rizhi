@@ -69,7 +69,7 @@ python3 -m rizhi use ~/path/to/your/notes
 Where the folder comes from:
 
 1. **Obsidian + Weread Plugin** (recommended for WeRead users): the plugin's default template works as is.
-2. **Built-in WeRead sync (experimental)**: log in by scanning a QR code and pull highlights directly. It relies on interfaces WeRead does not publicly guarantee; it may break at any time and account restrictions cannot be ruled out. See [docs/微信读书同步.md](docs/微信读书同步.md).
+2. **Built-in WeRead sync (experimental)**: get an API key from WeRead's official page (https://weread.qq.com/r/weread-skills), paste it into Rizhi, and pull highlights and thoughts directly. It only uses WeRead's official agent API and never stores your WeChat login. See [docs/微信读书同步.md](docs/微信读书同步.md).
 3. **Write or convert your own**: see [docs/笔记格式.md](docs/笔记格式.md). Kindle clippings and other exports can be converted to this format.
 
 Switch back to the sample data with `python3 -m rizhi use --sample`.

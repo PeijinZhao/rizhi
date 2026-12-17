@@ -29,17 +29,15 @@ html.syncopen #syncMask{opacity:1; pointer-events:auto}
 .sd-meta{color:var(--muted); font-size:12px}
 .sd-link{background:none; border:none; color:var(--muted); font-size:12px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; padding:0; font-family:inherit}
 .sd-link:hover{color:var(--accent-ink)}
-.sd-qr{display:flex; flex-direction:column; align-items:center; gap:10px; padding:6px 0 2px; text-align:center}
-.sd-qrbox{position:relative; width:196px; height:196px; border-radius:14px; background:#fff; padding:12px; border:1px solid var(--border)}
-.sd-qrbox canvas{width:172px; height:172px; display:block; image-rendering:pixelated}
-.sd-qrbox .sd-qrover{position:absolute; inset:0; border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  gap:8px; background:rgba(255,255,255,.93); color:#3a342b; font-size:13px; cursor:pointer}
-.sd-qrhint{font-size:13px; color:var(--ink); line-height:1.7}
-.sd-qrhint small{display:block; color:var(--muted); font-size:11.5px}
-.sd-otp{display:flex; gap:8px; justify-content:center}
-.sd-otp input{width:44px; height:52px; font-size:24px; text-align:center; border-radius:10px; border:1.5px solid var(--border-strong);
-  background:var(--input-bg); color:var(--ink); outline:none; font-family:inherit}
-.sd-otp input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+.sd-howto{margin:0 0 12px; padding-left:20px; font-size:13px; line-height:1.85; color:var(--ink)}
+.sd-howto a{color:var(--accent-ink); text-underline-offset:3px}
+.sd-keyrow{display:flex; gap:8px; align-items:stretch}
+.sd-keyrow input{flex:1; min-width:0; font-family:var(--ui); font-size:13.5px; padding:9px 11px; border-radius:8px;
+  border:1px solid var(--border-strong); background:var(--input-bg); color:var(--ink); outline:none; letter-spacing:.02em}
+.sd-keyrow input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+.sd-keyrow input:disabled{opacity:.6}
+.sd-keyrow .minibtn{flex:none; padding-left:16px; padding-right:16px}
+.sd-acts{display:flex; gap:12px; flex:none}
 .sd-err{color:var(--accent-ink); font-size:12.5px}
 .sd-go{width:100%; font-size:16px; padding:13px; border-radius:12px; border:none; background:var(--accent); color:#fff;
   cursor:pointer; font-family:var(--serif); letter-spacing:3px; transition:opacity .15s, transform .1s}
@@ -89,4 +87,4 @@ html.syncopen #syncMask{opacity:1; pointer-events:auto}
 .sd-tag{display:inline-block; margin-left:8px; padding:1px 7px; border-radius:999px; border:1px solid var(--border-strong); font-size:11px; font-weight:400; letter-spacing:.04em; color:var(--muted); vertical-align:2px}
 .sd-path{font-size:12.5px; color:var(--ink); word-break:break-all; margin:-2px 0 12px; font-family:var(--ui)}
 .sd-risk{font-size:12px; line-height:1.75; color:var(--ink); background:var(--tag-bg); border-left:2px solid var(--accent); padding:9px 12px; border-radius:0 6px 6px 0; margin:10px 0 12px}
-.sd-note code, .sd-off code{font-size:11.5px; background:var(--tag-bg); padding:1px 5px; border-radius:4px; word-break:break-all}
+.sd-note code, .sd-off code, .sd-howto code{font-size:11.5px; background:var(--tag-bg); padding:1px 5px; border-radius:4px; word-break:break-all}

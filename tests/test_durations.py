@@ -42,9 +42,9 @@ class DurationTests(unittest.TestCase):
             dur.persist(path/'reading_times.json',{'0':{'source':'backup','seconds':200}})
             job=server._new_job('times',[('fetch','f'),('app','a')])
             with patch.object(server,'CFG',cfg),patch.object(server,'build_app') as build, \
-                    patch.object(weread,'load_session',return_value={'test':True}), \
-                    patch.object(weread,'_request',side_effect=[{'book':{'readingTime':0}},
-                        {'book':{'readingTime':125}},{}]),patch.object(weread.time,'sleep'):
+                    patch.object(weread,'current_key',return_value=('wrk-test','saved')), \
+                    patch.object(weread,'_gateway',side_effect=[{'book':{'readingTime':0}},{},
+                        {'book':{'readingTime':125}},{},{}]),patch.object(weread.time,'sleep'):
                 server._pipeline(job,True,False)
                 self.assertEqual(job['status'],'done')
                 build.assert_called_once()

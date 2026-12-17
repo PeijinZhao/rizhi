@@ -5,7 +5,7 @@
 「同步与导入」面板就能：
 
   1. 一键重建：笔记文件夹里有新笔记时，重新解析 → 图谱 → 生成检索台；
-  2. （实验性）扫码登录微信读书，拉取新划线；
+  2. （实验性）用微信读书官方 API Key 拉取新划线；
   3. 把浏览器里写的「我的笔记 / 我的问题」存进数据文件夹；
   4. 自动备份你的收藏、批注、标签等（data/userdata.json）。
 
@@ -33,7 +33,7 @@ CFG = _config.load()
 PORT = CFG.port
 HOST = "127.0.0.1"
 from .spaces import snapshot
-VERSION = "8"
+VERSION = "9"
 SPACES_DB = CFG.file("spaces.sqlite3")
 IDLE_EXIT_SECONDS = 6 * 3600          # 6 小时没人用就自己退出，不常驻
 MYNOTES_FILE = CFG.file("mynotes.json")
@@ -96,11 +96,11 @@ def _pipeline(job, do_fetch: bool, full: bool):
     except ws.LoginExpired as e:
         job["status"] = "error"
         job["error"] = "login"
-        _log(job, f"登录失效：{e}")
+        _log(job, f"微信读书 API Key 不可用：{e}")
         for s in job["steps"]:
             if s["status"] == "running":
                 s["status"] = "error"
-                s["detail"] = "微信读书登录过期，请重新扫码"
+                s["detail"] = "微信读书 API Key 用不了了，请在「更新与导入」里重新粘贴"
     except Exception as e:
         job["status"] = "error"
         job["error"] = str(e)
@@ -302,10 +302,11 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         body = self._body()
         try:
-            if path == "/api/login/start":
-                return self._send(200, ws.login_start())
-            if path == "/api/login/poll":
-                return self._send(200, ws.login_poll(str(body.get("uid", "")), str(body.get("otp", ""))))
+            if path == "/api/weread/key":
+                try:
+                    return self._send(200, {"ok": True, "user": ws.save_key(body.get("key"))})
+                except ws.WeReadError as e:
+                    return self._send(400, {"error": str(e)})
             if path == "/api/logout":
                 ws.clear_session()
                 return self._send(200, {"ok": True})
