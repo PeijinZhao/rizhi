@@ -57,7 +57,7 @@ function renderMyNotes(){
   const localEs = MYNOTES.map(function(n){ return ID_MAP.get(n.id); }).filter(Boolean);
   const bakedEs = BAKED.map(function(n){ return ID_MAP.get(n.id); }).filter(Boolean);
   const total = localEs.length + bakedEs.length;
-  let html = '<div class="ph"><h1>我的笔记</h1><p>不属于任何一本书、你自己写下的句子。它们也能被检索、收藏和导出。</p></div><div class="viewhead"><span class="t">共 '+total+' 条'+(bakedEs.length?('，其中 '+bakedEs.length+' 条已存进文件夹'):'')+'</span>';
+  let html = '<div class="ph"><h1>我的笔记</h1><button class="minibtn" data-go="spaces">打开思维空间 · 结构化笔记 ↗</button><div id="spaceNotes"></div><p>不属于任何一本书、你自己写下的句子。它们也能被检索、收藏和导出。</p></div><div class="viewhead"><span class="t">共 '+total+' 条'+(bakedEs.length?('，其中 '+bakedEs.length+' 条已存进文件夹'):'')+'</span>';
   if(localEs.length) html += '<div class="acts"><button class="minibtn" data-act="notes-md">导出 Markdown</button><button class="minibtn" data-act="open-sync">一键并入正式数据</button><button class="minibtn" data-act="notes-json">导出 JSON</button></div>';
   html += '</div>';
   html += '<div class="noteadd">' +
@@ -73,6 +73,7 @@ function renderMyNotes(){
   }
   view.innerHTML = html;
 
+  Studio.notesIndex();
   const ta = document.getElementById("noteInput");
   const addBtn = document.getElementById("noteAddBtn");
   const cancelBtn = document.getElementById("noteCancelBtn");
@@ -118,7 +119,7 @@ function myqEntryCard(e, terms){
       (o.qTs ? '<span class="dim" title="'+escapeHtml(o.qTs)+'">'+dateOf(o.qTs)+'</span>' : '') +
       '<span class="spacer"></span>' +
       '<span class="hoveracts">' +
-        '<button class="act" data-act="copy" title="复制">⧉</button>' +
+        '<button class="act" data-act="to-space">加入空间</button><button class="act" data-act="copy" title="复制">⧉</button>' +
         (o.baked ? '' : '<button class="act" data-act="myq-answer" data-id="'+escapeHtml(e.id)+'" title="'+(answered?"编辑回答":"回答")+'">'+(answered?"✎答":"答")+'</button>') +
         (o.baked ? '' : '<button class="act" data-act="myq-editq" data-id="'+escapeHtml(e.id)+'" title="编辑问题">✎问</button>') +
         (o.baked ? '' : '<button class="act" data-act="myq-del" data-id="'+escapeHtml(e.id)+'" title="删除">✕</button>') +

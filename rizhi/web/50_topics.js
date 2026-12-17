@@ -51,7 +51,7 @@ function topicHeadHTML(t, ti){
   modes.forEach(function(m){
     tg += '<button data-act="topic-view" data-t="'+ti+'" data-v="'+m[0]+'" class="'+(topicView===m[0]?'on':'')+'">'+m[1]+'</button>';
   });
-  tg += '</span>';
+  tg += '</span><button class="minibtn" data-act="space-topic" data-t="'+ti+'">转为可编辑导图</button>';
   return '<div class="backrow"><button class="linkbtn" data-act="tab-topics">返回专题</button></div>' +
     '<div class="ph"><div class="row"><h1>'+escapeHtml(t.title)+'</h1><span class="acts">'+tg+'</span></div><p>约 '+t.n+' 条相关划线，归成 '+t.stances.length+' 种倾向。</p></div>';
 }

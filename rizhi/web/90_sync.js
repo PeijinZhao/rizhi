@@ -35,7 +35,7 @@ function api(method, path, body){
     return new Promise(function(resolve){
       const id = "m" + (++bridgeSeq);
       bridgeWait.set(id, resolve);
-      bridgeFrame.contentWindow.postMessage({rb:1, id:id, method:method, path:path, body:body}, RB_ORIGIN);
+      bridgeFrame.contentWindow.postMessage({rb:1, id:id, method:method, path:path, body:body, spaceKey:path.startsWith("/api/spaces") ? __SPACE_KEY__ : ""}, RB_ORIGIN);
       setTimeout(function(){
         if(bridgeWait.has(id)){ bridgeWait.delete(id); SYNC.conn = "offline"; resolve({ok:false, status:0, data:{error:"timeout"}}); }
       }, 90000);
@@ -128,9 +128,9 @@ function drawQR(){
 }
 
 /* ---- 一键更新 ---- */
-function startUpdate(fetchRemote){
+function startUpdate(fetchRemote, times=false){
   SYNC.busy = "update"; renderSync();
-  api("POST", "/api/update", {fetch:fetchRemote, full:SYNC.full}).then(function(r){
+  api("POST", "/api/update", {fetch:fetchRemote, full:SYNC.full,times:times}).then(function(r){
     SYNC.busy = "";
     if(!r.ok){
       if(r.data && r.data.error === "login"){ toast("先扫码登录微信读书"); if(SYNC.st) SYNC.st.logged_in = false; }
@@ -229,6 +229,8 @@ function renderSync(){
       if(!running){
         h += '<div style="margin-top:14px"><button class="sd-go" data-sact="update" ' + (SYNC.busy === "update" ? "disabled" : "") + '>' +
           (SYNC.busy === "update" && SYNC.fetching ? '<span class="sd-spin" style="border-top-color:#fff"></span>' : "拉取新划线并重建") + '</button></div>' +
+          '<div style="margin-top:10px"><button class="sd-go ghost" data-sact="time-only" '+(SYNC.busy?"disabled":"")+'>只核对阅读时长</button></div>'+
+          '<div class="sd-note">逐本查询已导入书籍的累计时长，可能需要几分钟。不会覆盖原始笔记。</div>'+
           '<div class="sd-opts"><label><input type="checkbox" data-sact="full" ' + (SYNC.full ? "checked" : "") + '> 全部重新拉取（慢，一般不用）</label></div>';
       }
     } else {
@@ -278,7 +280,9 @@ function jobBlock(job){
     h += '</span></li>';
   });
   h += '</ul>';
-  if(job.status === "done"){
+  if(job.status==="done" && job.kind==="times"){
+    h += '<div class="sd-done">'+escapeHtml(job.summary.timeMessage)+'<button class="sd-go" data-sact="reload">载入新数据</button></div>';
+  } else if(job.status === "done"){
     const sm = job.summary || {}, f = sm.fetch || {};
     const upd = (f.updated || []);
     const head = sm.entries_added ? "新增 " + sm.entries_added + " 条划线" : (sm.entries_removed ? "" : "已是最新");
@@ -327,6 +331,7 @@ function importCard(online){
     else if(a === "login") loginStart();
     else if(a === "login-cancel"){ SYNC.login = null; renderSync(); }
     else if(a === "logout"){ api("POST", "/api/logout").then(function(){ toast("已退出微信读书"); refreshStatus(false); }); }
+    else if(a === "time-only"){ SYNC.fetching=true;startUpdate(true,true); }
     else if(a === "update"){ SYNC.fetching = true; startUpdate(true); }
     else if(a === "localonly"){ SYNC.fetching = false; startUpdate(false); }
     else if(a === "weread-ok"){ store.set("rb_weread_ok", true); renderSync(); }

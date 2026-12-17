@@ -38,6 +38,8 @@ from datetime import datetime
 from http.cookies import SimpleCookie
 from pathlib import Path
 
+from . import durations
+from .frontmatter import parse_frontmatter
 from . import config as _config
 
 
@@ -303,11 +305,13 @@ def fetch_book_notes(bid: str, session: dict, key: str | None, log) -> tuple[dic
             meta = _request("/web/book/info", params={"bookId": bid}, session=session)
         except (WeReadError, OSError):
             meta = {}
-    if not prog:
+    if not durations.progress_seconds(prog):
         try:
-            prog = _request("/web/book/getProgress", params={"bookId": bid}, session=session)
+            alternate = _request("/web/book/getProgress", params={"bookId": bid}, session=session)
+            if durations.progress_seconds(alternate) is not None or not prog:
+                prog = alternate
         except (WeReadError, OSError):
-            prog = {}
+            pass
     return hl or {}, rv or {}, chapters, meta, prog
 
 
@@ -446,8 +450,8 @@ def render_book(meta: dict, notebook: dict, chapters: list, highlights: list,
     cover = meta.get("cover") or notebook.get("book", {}).get("cover") or ""
     cover = cover.replace("/s_", "/t6_")
     pb = (progress or {}).get("book") or {}
-    read_secs = pb.get("recordReadingTime") or 0
-    reading_time = f"{read_secs // 3600}小时{(read_secs % 3600) // 60}分钟" if read_secs else ""
+    read_secs = durations.progress_seconds(progress)
+    reading_time = durations.pretty(read_secs)
     status = "2" if pb.get("finishTime") else ("1" if pb.get("isStartReading") or pb.get("progress") else "")
 
     # 章节层级
@@ -592,6 +596,55 @@ def _frontmatter_counts(p: Path) -> tuple[int | None, int | None]:
     return grab("noteCount"), grab("reviewCount")
 
 
+def refresh_times(cfg, progress, log):
+    """Explicit progress-only check. Never re-render or overwrite the Markdown vault."""
+    session = load_session()
+    if not session:
+        raise LoginExpired("请登录微信读书")
+    if cfg.is_sample:
+        raise WeReadError("示例书库不使用微信读书时长")
+    path = cfg.file("reading_times.json")
+    cache = durations.load(path)
+    books = {}
+    with cfg.books.open(encoding="utf-8") as stream:
+        for line in stream:
+            b = json.loads(line)
+            if b.get("book_id"):
+                books[str(b["book_id"])] = b
+    checked = changed = failures = 0
+    for bid, b in books.items():
+        progress(checked, len(books), b["title"])
+        value = None
+        try:
+            data = _request("/web/book/getProgress", params={"bookId": bid}, session=session, timeout=10)
+            value = durations.progress_seconds(data)
+        except (WeReadError, OSError):
+            pass
+        if not value and session.get("api_key"):
+            try:
+                alternate = durations.progress_seconds(_gateway("/book/getprogress", session["api_key"], bookId=bid))
+                if alternate is not None:
+                    value = alternate
+            except (WeReadError, OSError):
+                pass
+        checked += 1
+        if value is None:
+            failures += 1
+            if failures >= 5:
+                log("连续 5 本没有返回有效时长，提前停止，保留已有记录。")
+                break
+        else:
+            failures = 0
+            old, source = durations.resolve(b, cache)
+            if (old is None and value > 0) or (old is not None and (value > old or (old == value and source == "历史备份"))):
+                cache[bid] = {"seconds": value, "source": "progress",
+                              "as_of": datetime.now().date().isoformat()}
+                changed += 1
+                durations.persist(path, cache)
+        time.sleep(0.25)
+    return f"检查 {checked}/{len(books)} 本，更新 {changed} 本。其余保留原记录。"
+
+
 def sync(full: bool = False, log=print, progress=lambda done, total, title: None) -> dict:
     session = load_session()
     if not session:
@@ -651,6 +704,13 @@ def sync(full: bool = False, log=print, progress=lambda done, total, title: None
                 meta = dict(b.get("book") or {}, **{k: v for k, v in meta.items() if v})
             meta.setdefault("bookId", bid)
             highlights = hl.get("updated") or []
+            # An incomplete progress response must not erase the previous cumulative counter.
+            prior = existing.get(bid)
+            if prior and prior.exists():
+                raw = parse_frontmatter(prior.read_text(encoding="utf-8")).metadata
+                previous = durations.seconds(raw.get("readingTime"))
+                if previous is not None and previous > (durations.progress_seconds(prog) or 0):
+                    prog = dict(prog or {}, readingTime=previous)
             md, n = render_book(meta, b, chapters, highlights, rv.get("reviews") or [], prog)
         except LoginExpired:
             raise

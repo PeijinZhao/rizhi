@@ -33,7 +33,7 @@ for _s in (sys.stdout, sys.stderr):
 
 from . import config as _config  # noqa: E402
 
-SERVER_VERSION = "5"
+SERVER_VERSION = "8"
 
 
 # ---------------------------------------------------------------- helpers
@@ -114,7 +114,7 @@ def cmd_start(cfg, no_browser: bool = False) -> int:
     if v and v != SERVER_VERSION:
         print("发现旧版本的本地服务，重启一下……")
         _post(cfg.port, "/api/shutdown")
-        time.sleep(1)
+        _wait_down(cfg.port)
         v = None
     if not v:
         if _spawn_server(cfg):
@@ -147,7 +147,7 @@ def cmd_use(args) -> int:
     code = cmd_build(cfg)
     if code == 0 and _ping(cfg.port):
         _post(cfg.port, "/api/shutdown")   # 服务里缓存着旧配置，重启一下
-        time.sleep(1)
+        _wait_down(cfg.port)
         _spawn_server(cfg)
     if code == 0:
         print("好了。运行 python3 -m rizhi 打开检索台（已经开着的话刷新页面）。")
@@ -165,12 +165,25 @@ def cmd_status(cfg) -> int:
     return 0
 
 
+def _wait_down(port: int, seconds: float = 3.0) -> bool:
+    """服务收到关闭请求后可能来不及回话，所以以「再也 ping 不通」为准。"""
+    for _ in range(int(seconds / 0.15)):
+        if not _ping(port):
+            return True
+        time.sleep(0.15)
+    return not _ping(port)
+
+
 def cmd_stop(cfg) -> int:
-    if _ping(cfg.port) and _post(cfg.port, "/api/shutdown"):
-        print("本地服务已停止。")
-    else:
+    if not _ping(cfg.port):
         print("本地服务没在运行。")
-    return 0
+        return 0
+    _post(cfg.port, "/api/shutdown")
+    if _wait_down(cfg.port):
+        print("本地服务已停止。")
+        return 0
+    print(f"本地服务没能停下来，可以重启电脑，或者手动结束占用端口 {cfg.port} 的 Python 进程。")
+    return 1
 
 
 def main(argv: list[str] | None = None) -> int:

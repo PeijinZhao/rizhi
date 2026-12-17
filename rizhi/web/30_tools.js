@@ -276,7 +276,7 @@ function qcSeg(act, v){
    ================================================================= */
 const palEl = document.getElementById("palette"), palInput = document.getElementById("palInput"), palList = document.getElementById("palList");
 let PAL = {items:[], sel:0};
-const PAL_NAV = [["home","今日","jinri today"],["search","检索","jiansuo search"],["books","书库","shuku books"],["insights","洞察","dongcha stats insights"],["graph","图谱","tupu graph"],["topics","专题","zhuanti topics"],["favs","收藏","shoucang favorites"],["annos","想法与批注","xiangfa pizhu notes"],["tags","标签","biaoqian tags"],["notes","我的笔记","biji notes"],["myq","我的问题","wenti questions"],["ai","AI 分析","ai fenxi"],["history","检索历史","lishi history"]];
+const PAL_NAV = [["spaces","思维空间","siwei mindmap workspace daotu"],["home","今日","jinri today"],["search","检索","jiansuo search"],["books","书库","shuku books"],["insights","洞察","dongcha stats insights"],["graph","图谱","tupu graph"],["topics","专题","zhuanti topics"],["favs","收藏","shoucang favorites"],["annos","想法与批注","xiangfa pizhu notes"],["tags","标签","biaoqian tags"],["notes","我的笔记","biji notes"],["myq","我的问题","wenti questions"],["ai","AI 分析","ai fenxi"],["history","检索历史","lishi history"]];
 function palActions(){
   return [
     {t:"随便翻翻", k:"suibian random", ic:"⇄", run:function(){ navigate("#random"); }},
@@ -296,6 +296,7 @@ function palBuild(q){
   PAL_NAV.forEach(function(n){ if(m(n[1]) || m(n[2])) items.push({g:"跳转", t:n[1], ic:"→", run:function(){ switchTab(n[0]); }}); });
   palActions().forEach(function(a){ if(m(a.t) || m(a.k)) items.push({g:"操作", t:a.t, ic:a.ic, run:a.run}); });
   if(q){
+    items.push(...Studio.find(ql));
     let nb = 0;
     for(let i=0;i<REAL_BOOKS && nb<8;i++){
       const b = BOOKS[i];
@@ -403,6 +404,8 @@ document.addEventListener("click", function(ev){
     case "tag-done": { const box = el.closest(".tagedit"); const inp = box.querySelector("input"); if(inp && inp.value.trim()) setTags(art.dataset.eid, tagsOf(art.dataset.eid).concat(inp.value.split(/[,，\s]+/))); box.remove(); art.classList.remove("open"); refreshHl(art); break; }
     case "tag-go": closeModal(); navigate("#tag/"+encodeURIComponent(el.dataset.tag)); break;
     case "qcard": if(e) openCard(e); break;
+    case "space-topic": Studio.topic(TOPICS[+el.dataset.t]); break;
+    case "to-space": if(e) Studio.capture(e); break;
     case "similar": if(e) openSimilar(e); break;
     case "qc-style": QC.style = el.dataset.v; store.set("rb_qcstyle", QC.style); document.querySelectorAll('[data-act="qc-style"]').forEach(function(x){ x.classList.toggle("on", x === el); }); drawCard(); break;
     case "qc-layout": QC.layout = el.dataset.v; qcSeg("qc-layout", QC.layout); drawCard(); break;

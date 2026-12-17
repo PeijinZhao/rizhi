@@ -83,7 +83,7 @@ function deckHTML(d){
   const fav = favSet.has(e.id), note = annoOf(e.id), tags = tagsOf(e.id);
   let h = '<div class="pips" aria-label="第 '+(d.cur+1)+' 条，共 '+N+' 条">' + d.ids.map(function(_, k){ return '<i class="'+(k < d.cur ? "done" : k === d.cur ? "cur" : "")+'"></i>'; }).join("") + '</div>';
   h += '<article class="deckitem" data-eid="'+esc(e.id)+'">';
-  const vertical = window.innerWidth >= 900 && e.text.length <= 96 && (e.text.match(/\n/g) || []).length <= 2;
+  const vertical = window.innerWidth >= 900 && e.text.length <= 68 && /[\u3400-\u9fff]/.test(e.text) && (e.text.match(/\n/g) || []).length <= 2;
   if(vertical){
     h += '<div class="vwrap" style="flex-direction:row-reverse">' +
       '<p class="vq">'+esc(e.text)+'</p>' +
@@ -101,7 +101,7 @@ function deckHTML(d){
     '<button class="minibtn" data-act="anno">'+(note?'改批注':'写批注')+'</button>' +
     '<button class="minibtn" data-act="tag">标签</button>' +
     '<button class="minibtn" data-act="qcard">做成卡片</button>' +
-    '<button class="minibtn" data-act="similar">相似的句子</button>' +
+    '<button class="minibtn" data-act="to-space">加入空间</button><button class="minibtn" data-act="similar">相似的句子</button>' +
     '<span class="nav2"><button class="btn ghost" data-act="deck-prev"'+(d.cur === 0 ? ' disabled style="opacity:.35"' : '')+'>上一条</button>' +
     '<button class="btn" data-act="deck-next">'+(d.cur === N-1 ? '看完了' : '下一条')+'</button></span></div>';
   h += '</article>';
@@ -118,6 +118,7 @@ function renderHome(onlyDeck){
   if(IS_SAMPLE) h += '<div class="samplebar"><b>示例数据</b><span>这里是几本公版书的示例划线，日期是编排出来的。换成你自己的笔记：在终端运行 <code>python3 -m rizhi use 你的笔记文件夹</code>。</span></div>';
   h += '<section class="deck" id="deck">'+deckHTML(t.d)+'</section>';
 
+  h += '<div class="rz-daily" id="rzResume"></div>';
   // 那年今日
   const md = t.today.slice(5), yr = t.today.slice(0,4);
   const otd = [];
@@ -140,6 +141,7 @@ function renderHome(onlyDeck){
   h += '<section class="sec"><h2>最近划线</h2>' + hlList(recent.slice(0, recentShown)) +
     (recentShown < recent.length ? '<div class="morewrap"><button class="minibtn" data-act="recent-more">再看 12 条</button></div>' : '') + '</section>';
   view.innerHTML = h;
+  Studio.resume();
 }
 
 /* =================================================================
@@ -343,7 +345,7 @@ function renderBookDetail(bi){
       (b.nth ? '<span><b>'+b.nth+'</b>条想法</span>' : '') +
       (nNote ? '<span><b>'+nNote+'</b>条批注</span>' : '') +
       (b.p ? '<span><b>'+esc(b.p)+'</b>读到</span>' : '') +
-      (b.rt && b.rt !== "0小时0分钟" ? '<span><b>'+esc(b.rt.replace("小时"," 小时 ").replace("分钟"," 分"))+'</b>阅读时长</span>' : '') +
+      ('<span><b>'+durationLabel(b.duration)+'</b>阅读时长 · '+esc(b.durationSource)+'</span>') +
       (b.first ? '<span><b>'+b.first.slice(0,10)+'</b>第一次划线</span>' : '') +
       (b.last && b.last.slice(0,10) !== (b.first||"").slice(0,10) ? '<span><b>'+b.last.slice(0,10)+'</b>最近一次</span>' : '') +
     '</div>' +
@@ -407,9 +409,16 @@ function insData(){
     const a = normAuthor(b.a); if(!a || !b.n) return;
     if(!authors.has(a)) authors.set(a, {n:0, books:0}); const x = authors.get(a); x.n += b.n; x.books++;
   });
-  let hrs = 0; BOOKS.slice(0, REAL_BOOKS).forEach(function(b){ hrs += parseHours(b.rt); });
+  const unique=new Map();
+  BOOKS.slice(0,REAL_BOOKS).forEach(b=>{
+    const key=b.bid||'file:'+b.i, prior=unique.get(key);
+    if(!prior || (b.duration??-1)>(prior.duration??-1))unique.set(key,b);
+  });
+  const times=[...unique.values()].sort((a,b)=>(b.duration??-1)-(a.duration??-1));
+  const recorded=times.filter(b=>b.duration!==null);
+  const seconds=recorded.reduce((n,b)=>n+b.duration,0);
   let nAnno = 0, nTh = 0; for(let k=0;k<BASE_N;k++){ if(ENTRIES[k].th) nTh++; if(annoOf(ENTRIES[k].id)) nAnno++; }
-  INS = {days:days, months:months, hours:hours, years:years, longest:longest, authors:authors, hrs:hrs, nTh:nTh, nAnno:nAnno,
+  INS = {days:days, months:months, hours:hours, years:years, longest:longest, authors:authors, times,recorded,seconds, nTh:nTh, nAnno:nAnno,
          first:sortedDays[0]||"", activeDays:sortedDays.length};
   return INS;
 }
@@ -426,7 +435,11 @@ function renderInsights(){
     kpi((D.nTh + D.nAnno).toLocaleString(), "条想法和批注") +
     kpi(D.activeDays.toLocaleString(), "天里划过线") +
     kpi(D.longest + " 天", "最长连续划线") +
-    kpi(Math.round(D.hrs).toLocaleString(), "小时阅读时长") + '</div>';
+    kpi(D.recorded.length?durationLabel(D.seconds):"暂无记录", "已记录时长 · 全库") + '</div>';
+  const missing=D.times.length-D.recorded.length, recovered=D.times.filter(b=>b.durationSource==='历史备份').length;
+  h+='<details class="duration-audit"><summary>时长明细　'+D.recorded.length+' / '+D.times.length+' 本有记录'+(missing?' · '+missing+' 本未知':'')+(recovered?' · '+recovered+' 本来自备份':'')+'</summary>'+
+     '<p>按已导入图书的累计时长统计，同一书籍 ID 只计一次。未知项不参与加总。此数值不随划线日历年份改变，也不代表微信读书账号总时长。</p>'+
+     '<div class="duration-tools"><select aria-label="按来源筛选" id="rtPick"><option>全部</option><option>未知</option><option>历史备份</option><option>笔记</option><option>微信进度</option></select><input id="rtFind" type="search" placeholder="查找书名或作者"><button class="minibtn" data-act="open-sync">更新与导入</button></div><div id="rtRows"></div></details>';
   h += '<section class="sec"><h2>划线日历<small>颜色越深，那天划得越多；点一下格子看那天的句子</small><span class="more" style="margin-left:auto"><span class="seg">' +
     yearsList.slice(0,6).map(function(y){ return '<button data-act="ins-year" data-v="'+y+'" class="'+(y===insYear?'on':'')+'">'+y+'</button>'; }).join("") + '</span></span></h2>' +
     '<div class="chartbox">'+heatSVG(insYear, D.days)+'</div>' +
@@ -460,6 +473,13 @@ function renderInsights(){
     const x = D.years.get(y);
     return '<div><b>'+y+'</b><span>'+x.n.toLocaleString()+' 条划线</span><span>'+x.books.size+' 本书，'+x.days.size+' 天</span></div>'; }).join("") + '</div></section>';
   view.innerHTML = h;
+  const rows=document.getElementById("rtRows"),pick=document.getElementById("rtPick"),find=document.getElementById("rtFind");
+  function renderTimes(){
+    const q=find.value.toLowerCase().trim();
+    const list=D.times.filter(b=>(pick.value==="全部"||(pick.value==="未知"?b.duration==null:b.durationSource===pick.value))&&(b.t+" "+b.a).toLowerCase().includes(q));
+    rows.innerHTML=list.map(b=>'<button data-act="book" data-b="'+b.i+'"><span>'+esc(b.t)+'</span><small>'+esc(b.durationSource)+'</small><strong>'+durationLabel(b.duration)+'</strong></button>').join('')||'<p>没有匹配的书籍</p>';
+  }
+  find.oninput=pick.onchange=renderTimes;renderTimes();
 }
 function normAuthor(a){
   return (a||"").replace(/^\s*[\[【(（〔][^\]】)）〕]{1,6}[\]】)）〕]\s*/,"").replace(/\s*(著|编著|编|译|等|主编)\s*$/,"").trim();

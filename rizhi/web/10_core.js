@@ -12,7 +12,7 @@ const USERDATA = __USERDATA__;
 
 /* ---------- 数据 ---------- */
 const BOOKS = RAW.books.map(function(r, i){
-  return {i:i, t:r[0], a:r[1]||"", p:r[2]||"", rt:r[3]||"", cover:r[4]||"", st:String(r[5]||""),
+  return {i:i, t:r[0], a:r[1]||"", p:r[2]||"", rt:r[3]||"", duration:RAW.durations[i][0], durationSource:RAW.durations[i][1], cover:r[4]||"", st:String(r[5]||""),
           rd:r[6]||"", ld:r[7]||"", bid:r[8]||"", n:0, nth:0, first:"", last:""};
 });
 const ENTRIES = RAW.entries.map(function(r, i){
@@ -247,10 +247,10 @@ function dateOf(ts){ return ts ? ts.slice(0,10) : ""; }
 const WEEK = "日一二三四五六";
 function localDay(d){ d = d || new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function cnDate(d){ d = d || new Date(); return (d.getMonth()+1)+"月"+d.getDate()+"日　星期"+WEEK[d.getDay()]; }
-function parseHours(rt){
-  if(!rt) return 0;
-  const h = /(\d+)\s*小时/.exec(rt), m = /(\d+)\s*分/.exec(rt);
-  return (h? +h[1] : 0) + (m? +m[1]/60 : 0);
+function durationLabel(seconds){
+  if(seconds==null)return "暂无时长";
+  const minutes=Math.floor(seconds/60);
+  return Math.floor(minutes/60).toLocaleString()+" 小时 "+String(minutes%60).padStart(2,"0")+" 分"+(seconds%60?" "+seconds%60+" 秒":"");
 }
 function pct(b){ const v = parseInt(b.p, 10); return isNaN(v) ? 0 : Math.max(0, Math.min(100, v)); }
 function isFinished(b){ return b.st === "4" || pct(b) >= 100; }   // 微信读书的 readingStatus：4 = 读完，2 = 在读
@@ -297,7 +297,7 @@ function hlItem(e, o){
     '<button data-act="anno">'+(note?'改批注':'批注')+'</button>' +
     '<button data-act="tag">标签</button>' +
     '<button data-act="qcard">卡片</button>' +
-    '<button data-act="similar">相似</button>' +
+    '<button data-act="to-space">加入空间</button><button data-act="similar">相似</button>' +
     '<button data-act="copy">复制</button>' +
     (wr? '<a href="'+wr+'" title="在微信读书里打开这一句">原文</a>' : '') +
     '</span></div></article>';
@@ -328,7 +328,7 @@ function mineCard(e, terms){
       (e.ts ? '<span class="dim" title="'+esc(e.ts)+'">'+dateOf(e.ts)+'</span>' : '') +
       '<span class="spacer"></span>' +
       '<span class="hoveracts">' +
-        '<button class="act" data-act="copy" title="复制">复制</button>' +
+        '<button class="act" data-act="to-space">加入空间</button><button class="act" data-act="copy" title="复制">复制</button>' +
         (e.baked ? '' : ' <button class="act" data-act="note-edit" data-id="'+esc(e.id)+'">编辑</button>') +
         (e.baked ? '' : ' <button class="act" data-act="note-del" data-id="'+esc(e.id)+'">删除</button>') +
       '</span>' +
@@ -404,9 +404,10 @@ function route(){
   const slash = raw.indexOf("/");
   const name = slash < 0 ? raw : raw.slice(0, slash);
   const arg = slash < 0 ? "" : raw.slice(slash+1);
-  const known = {home:1, search:1, books:1, book:1, insights:1, graph:1, topics:1, topic:1, favs:1, annos:1, tags:1, tag:1, notes:1, myq:1, ai:1, history:1, random:1};
+  const known = {spaces:1,home:1, search:1, books:1, book:1, insights:1, graph:1, topics:1, topic:1, favs:1, annos:1, tags:1, tag:1, notes:1, myq:1, ai:1, history:1, random:1};
   const nm = known[name] ? name : "home";
   curTab = NAV_OF[nm] || nm;
+  StudyRoom.routeTo(nm);
   document.querySelectorAll("#nav button").forEach(function(btn){ btn.classList.toggle("on", btn.dataset.tab === curTab); });
   pageEl.className = "page" + (WIDE[nm] ? " wide" : "");
   const qi = document.getElementById("q");
@@ -414,7 +415,8 @@ function route(){
   closeSide();
   closeOverlays();
   if(nm !== "graph" && typeof gRAF !== "undefined" && gRAF){ cancelAnimationFrame(gRAF); gRAF = 0; }
-  if(nm === "home") renderHome();
+  if(nm === "spaces") Studio.render(arg);
+  else if(nm === "home") renderHome();
   else if(nm === "search"){
     if(arg){ if(arg !== lastQuery || !lastRes){ runQuery(arg); } renderResults(); }
     else renderSearchIntro();
@@ -433,7 +435,7 @@ function route(){
   else if(nm === "myq") renderMyQuestions();
   else if(nm === "ai") renderAI();
   else if(nm === "history") renderHistory();
-  document.title = "日知" + (curTab !== "home" ? "　" + (document.querySelector('#nav button.on') ? document.querySelector('#nav button.on').firstChild.textContent : "") : "");
+  document.title = "日知" + (curTab !== "home" ? "　" + (document.querySelector('#nav button.on') ? document.querySelector('#nav button.on').title : "") : "");
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);

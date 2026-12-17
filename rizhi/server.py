@@ -32,7 +32,9 @@ from .app import build_app
 CFG = _config.load()
 PORT = CFG.port
 HOST = "127.0.0.1"
-VERSION = "5"
+from .spaces import snapshot
+VERSION = "8"
+SPACES_DB = CFG.file("spaces.sqlite3")
 IDLE_EXIT_SECONDS = 6 * 3600          # 6 小时没人用就自己退出，不常驻
 MYNOTES_FILE = CFG.file("mynotes.json")
 MYQ_FILE = CFG.file("myquestions.json")
@@ -76,6 +78,16 @@ def _pipeline(job, do_fetch: bool, full: bool):
     try:
         def prog(done, total, title):
             job["progress"] = {"done": done, "total": total, "title": title}
+        if job["kind"] == "times":
+            _step(job, "fetch", "running")
+            detail = ws.refresh_times(CFG, prog, lambda line: _log(job, line))
+            _step(job, "fetch", "done", detail)
+            _step(job, "app", "running")
+            build_app(CFG, log=lambda line: _log(job, line))
+            _step(job, "app", "done")
+            job["summary"]["timeMessage"] = detail
+            job["status"] = "done"
+            return
         summary = pipeline.run(CFG, fetch=do_fetch, full=full, log=lambda s: _log(job, s),
                                step=lambda k, st, d=None: _step(job, k, st, d), progress=prog)
         job["progress"] = None
@@ -102,13 +114,13 @@ def _pipeline(job, do_fetch: bool, full: bool):
         job["finished"] = datetime.now().isoformat(timespec="seconds")
 
 
-def start_job(do_fetch: bool, full: bool) -> dict:
+def start_job(do_fetch: bool, full: bool, times=False) -> dict:
     global _job
     with _job_lock:
         if _job and _job["status"] == "running":
             return _job
-        steps = STEPS if do_fetch else STEPS
-        _job = _new_job("update", steps)
+        steps = [("fetch", "核对阅读时长"), ("app", "更新页面")] if times else STEPS
+        _job = _new_job("times" if times else "update", steps)
         threading.Thread(target=_pipeline, args=(_job, do_fetch, full), daemon=True).start()
         return _job
 
@@ -193,7 +205,7 @@ window.addEventListener("message", async function(ev){
   let out;
   try{
     const r = await fetch(m.path, {method: m.method || "GET",
-      headers: {"Content-Type": "application/json", "X-RB": "1"},
+      headers: {"Content-Type": "application/json", "X-RB": "1", "X-Space-Key": m.spaceKey || ""},
       body: m.body ? JSON.stringify(m.body) : undefined});
     out = {ok: r.ok, status: r.status, data: await r.json()};
   }catch(e){ out = {ok:false, status:0, data:{error:String(e)}}; }
@@ -220,6 +232,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _guard(self) -> bool:
         """只允许同源（bridge 页）发起的请求；别的网站即使知道端口也调不动。"""
+        if self.path.split("?")[0] == "/api/spaces":
+            import secrets
+            key = CFG.file("spaces.key")
+            expected = key.read_text(encoding="ascii").strip() if key.exists() else ""
+            if not expected or not secrets.compare_digest(expected, self.headers.get("X-Space-Key", "")):
+                self._send(403, {"error": "请重新打开本地日知页面"})
+                return False
         origin = self.headers.get("Origin")
         if origin and origin not in (f"http://{HOST}:{PORT}", f"http://localhost:{PORT}"):
             self._send(403, {"error": "forbidden origin"})
@@ -235,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0 or n > 5_000_000:
+        if n <= 0 or n > (25_000_000 if self.path == "/api/spaces" else 5_000_000):
             return {}
         try:
             return json.loads(self.rfile.read(n).decode("utf-8"))
@@ -250,6 +269,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, raw=BRIDGE_HTML.encode("utf-8"), ctype="text/html; charset=utf-8")
         if not self._guard():
             return
+        if path == "/api/spaces":
+            from urllib.parse import parse_qs, urlsplit
+            version = parse_qs(urlsplit(self.path).query).get("rev", [None])[0]
+            return self._send(*snapshot(SPACES_DB, version=version))
         if path == "/api/ping":
             return self._send(200, {"ok": True, "v": VERSION})
         if path == "/api/status":
@@ -287,15 +310,18 @@ class Handler(BaseHTTPRequestHandler):
                 ws.clear_session()
                 return self._send(200, {"ok": True})
             if path == "/api/update":
-                do_fetch = bool(body.get("fetch", True))
+                times = body.get("times") is True
+                do_fetch = times or bool(body.get("fetch", True))
                 if do_fetch and not ws.load_session():
                     return self._send(400, {"error": "login"})
-                job = start_job(do_fetch, bool(body.get("full")))
+                job = start_job(do_fetch, bool(body.get("full")), times)
                 return self._send(200, {"job": _job_public()})
+            if path == "/api/spaces":
+                return self._send(*snapshot(SPACES_DB, body))
             if path == "/api/userdata":
                 return self._send(200, save_userdata(body))
             if path == "/api/shutdown":
-                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                threading.Timer(0.3, self.server.shutdown).start()   # 先把回话发出去再关
                 return self._send(200, {"ok": True})
             if path == "/api/import":
                 if _job and _job["status"] == "running":
@@ -328,9 +354,9 @@ def _idle_watch(httpd):
 def main():
     try:
         httpd = ThreadingHTTPServer((HOST, PORT), Handler)
-    except OSError:
-        print(f"端口 {PORT} 已被占用 —— 日知服务大概已经在运行了。")
-        return 0
+    except OSError as exc:
+        print(f"无法启动日知本地服务（{HOST}:{PORT}）：{exc}")
+        return 1
     httpd.daemon_threads = True
     threading.Thread(target=_idle_watch, args=(httpd,), daemon=True).start()
     try:

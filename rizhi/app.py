@@ -12,9 +12,11 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import secrets
 from datetime import date
 from pathlib import Path
 
+from . import durations
 from .config import PACKAGE, Config
 
 WEB = PACKAGE / "web"
@@ -49,6 +51,8 @@ def _read_json(p: Path, default):
 
 def template_html() -> str:
     css = (WEB / "sync.css").read_text(encoding="utf-8") + "\n" + (WEB / "style.css").read_text(encoding="utf-8")
+    css += "\n" + (WEB / "spaces.css").read_text(encoding="utf-8")
+    css += "\n" + (WEB / "study.css").read_text(encoding="utf-8")
     shell = (WEB / "shell.html").read_text(encoding="utf-8")
     scripts = "".join(p.read_text(encoding="utf-8") for p in sorted(WEB.glob("[0-9][0-9]_*.js")))
     scripts = scripts.replace("/*__QRLIB__*/", (WEB / "qr_mini.js").read_text(encoding="utf-8"))
@@ -71,6 +75,8 @@ def build_app(cfg: Config, log=print) -> dict:
     books_raw = _load_jsonl(cfg.books)
     entries_raw = _load_jsonl(cfg.entries)
 
+    time_cache = durations.load(cfg.file("reading_times.json"))
+    durations_by_index = [durations.resolve(b, time_cache) for b in books_raw]
     book_idx: dict[str, int] = {}
     books = []
     for b in books_raw:
@@ -115,9 +121,14 @@ def build_app(cfg: Config, log=print) -> dict:
     myq = _read_json(cfg.file("myquestions.json"), [])
     userdata = _read_json(cfg.file("userdata.json"), None)
 
+    # Only this local page should be able to read or replace private workspace snapshots.
+    token = cfg.file("spaces.key")
+    if not token.exists():
+        token.write_text(secrets.token_hex(32), encoding="ascii")
+        token.chmod(0o600)
     html = template_html()
     values = dict((
-        ("__DATA__", _js({"books": books, "entries": entries})),
+        ("__DATA__", _js({"books": books, "entries": entries, "durations": durations_by_index})),
         ("__GRAPH__", _js(graph)),
         ("__TOPICS_TEMPLATE__", _js(topics_template)),
         ("__TOPICS__", _js(topics_own)),
@@ -126,6 +137,7 @@ def build_app(cfg: Config, log=print) -> dict:
         ("__MYQUESTIONS__", _js(myq)),
         ("__USERDATA__", _js(userdata)),
         ("__SAMPLE__", "true" if cfg.is_sample else "false"),
+        ("__SPACE_KEY__", _js(token.read_text(encoding="ascii").strip())),
         ("__PORT__", str(cfg.port)),
         ("__NBOOKS__", str(len(books))),
         ("__NENTRIES__", f"{len(entries):,}"),
