@@ -36,7 +36,7 @@ function drag(el,x,y,u,v,multi=false){
 }
 async function run(){
   start('#home');
-  assert($('#rzResume button'));assert.equal($$('#nav svg').length,14);
+  assert($('#rzResume button'));assert.equal($$('#nav svg').length,15);
   click('#menuBtn');assert(doc.documentElement.classList.contains('rail'));click('#menuBtn');
   click('#rzFocus');assert(doc.documentElement.classList.contains('rz-focus'));click('#rzFocus');
   field('#rz-size','22');assert.equal(doc.documentElement.style.getPropertyValue('--reading-size'),'22px');

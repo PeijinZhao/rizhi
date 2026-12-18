@@ -1,0 +1,97 @@
+/* 回声 · 只用现有的颜色和字体变量 */
+.minibtn.primary{background:var(--qing); color:var(--card); border-color:transparent}
+.minibtn.primary:hover{color:var(--card); opacity:.9}
+.echo-link{background:none; border:0; padding:0; margin:0 10px 0 0; font:inherit; font-size:12.5px; color:var(--muted); cursor:pointer}
+.echo-link:hover{color:var(--qing); text-decoration:underline; text-underline-offset:3px}
+.echo-note{font-size:13px; color:var(--muted); line-height:1.7; margin:10px 0}
+.echo-empty{font-family:var(--serif); font-size:15px; color:var(--muted); line-height:1.9; margin:18px 0}
+.echo-actions{display:flex; gap:8px; margin-top:14px}
+.echo-input{width:100%; font:inherit; font-size:15px; padding:8px 10px; border:1px solid var(--border-strong); border-radius:5px; background:var(--input-bg); color:var(--ink)}
+
+/* 入口页 */
+.echo-start{display:flex; gap:8px; max-width:520px; margin:0 0 30px}
+.echo-start input{flex:1; min-width:0; font:inherit; font-size:16px; padding:9px 12px; border:1px solid var(--border-strong); border-radius:5px; background:var(--input-bg); color:var(--ink)}
+.echo-start input:focus,.echo-input:focus,.echo-write textarea:focus,.echo-terms input:focus{outline:2px solid var(--qing); outline-offset:1px}
+.echo-themes{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px}
+.echo-themes button{display:flex; flex-direction:column; gap:4px; text-align:left; padding:12px 14px; background:var(--card); border:1px solid var(--border); border-radius:6px; cursor:pointer; color:var(--ink)}
+.echo-themes button:hover{border-color:var(--qing)}
+.echo-themes b{font:600 17px var(--serif)}
+.echo-themes small{font-size:12px; color:var(--muted)}
+.chip small{margin-left:6px; color:var(--muted); font-size:11px}
+
+/* 主题页 */
+.echo-head{display:flex; align-items:baseline; gap:14px; margin:4px 0 16px}
+.echo-head h1{font-family:var(--serif); font-size:28px; letter-spacing:.04em; margin:0}
+.echo-head .spacer{flex:1}
+.echo-status{font-size:12px; color:var(--muted)}
+.echo-terms,.echo-suggest{display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:0 0 10px}
+.echo-terms .lbl,.echo-suggest .lbl{font-size:12.5px; color:var(--muted); margin-right:2px}
+.echo-terms .lbl:not(:first-child){margin-left:14px}
+.echo-tag{display:inline-flex; align-items:center; gap:2px; padding:3px 4px 3px 10px; border-radius:5px; background:var(--qing-soft); color:var(--qing); font-size:13.5px}
+.echo-tag.ex{background:var(--accent-soft); color:var(--accent-ink)}
+.echo-tag button{background:none; border:0; color:inherit; cursor:pointer; font-size:14px; padding:0 5px; line-height:1}
+.echo-terms input{width:76px; font:inherit; font-size:13px; padding:4px 8px; border:1px dashed var(--border-strong); border-radius:5px; background:transparent; color:var(--ink)}
+.echo-stats{font-size:13px; color:var(--muted); margin:16px 0 8px}
+
+.echo-chartwrap{margin:0 0 26px}
+.echo-chart{display:block; width:100%; height:120px}
+.echo-chart .hit{fill:transparent; cursor:pointer}
+.echo-chart .bar{fill:var(--border-strong)}
+.echo-chart .bar.on,.echo-chart g:hover .bar{fill:var(--qing)}
+.echo-chart .share{fill:none; stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; pointer-events:none}
+.echo-chart line{stroke:var(--border-strong); stroke-width:1; vector-effect:non-scaling-stroke}
+.echo-chart text{font:11px var(--ui); fill:var(--muted)}
+.echo-legend{font-size:12px; color:var(--muted); margin:6px 0 0}
+.echo-legend i{display:inline-block; vertical-align:middle; margin:0 5px 0 0}
+.echo-legend .lg-bar{width:9px; height:9px; background:var(--border-strong)}
+.echo-legend .lg-line{width:14px; height:2px; background:var(--accent); margin-left:12px}
+
+.echo-cols{display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:36px; align-items:start}
+.echo-motif{background:var(--card); border:1px solid var(--border); border-radius:6px; padding:16px 18px 10px; margin:0 0 14px}
+.echo-motif.echo{border-color:var(--qing)}
+.echo-motif header{display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; margin:0 0 6px}
+.echo-motif header .mk{color:var(--qing)}
+.echo-motif header b{font:600 17px var(--serif)}
+.echo-motif header small{font-size:12px; color:var(--muted)}
+.echo-motif footer{border-top:1px solid var(--border); padding-top:8px; margin-top:4px}
+.echo-q{padding:8px 0; border-top:1px dashed var(--border)}
+.echo-motif header + .echo-q{border-top:0}
+.echo-q p{font-family:var(--serif); font-size:15.5px; line-height:1.85; margin:0 0 2px; color:var(--ink)}
+.echo-q small{font-size:12px; color:var(--muted)}
+.echo-q small .echo-link{margin-right:4px}
+.echo-q[draggable=true]{cursor:grab}
+.echo-monthbar{font-size:13.5px; color:var(--qing); margin:0 0 8px}
+.echo-loose{margin:10px 0 0}
+.echo-loose summary{cursor:pointer; font-size:13.5px; color:var(--muted); padding:6px 0}
+
+.echo-side h3{font:600 16px var(--serif); margin:0 0 8px; color:var(--qing)}
+.echo-own{padding:10px 0; border-top:1px solid var(--border)}
+.echo-own small{font-size:12px; color:var(--muted)}
+.echo-own p{font-size:13.5px; line-height:1.75; margin:4px 0 0; white-space:pre-wrap}
+.echo-own p.src{font-family:var(--serif); color:var(--muted)}
+
+.echo-reflect{margin:34px 0 10px; padding:22px 0 0; border-top:2px solid var(--ink)}
+.echo-reflect h2{font:600 19px var(--serif); margin:0 0 10px}
+.echo-target{font-size:13px; color:var(--qing); margin:0 0 8px}
+.echo-then{font-family:var(--serif); font-size:15px; line-height:1.9; color:var(--ink-2,var(--ink)); background:var(--qing-soft); padding:10px 14px; border-radius:6px; margin:0 0 10px}
+.echo-write{display:flex; gap:10px; align-items:flex-end}
+.echo-write textarea{flex:1; min-width:0; font-family:var(--serif); font-size:15.5px; line-height:1.8; padding:10px 12px; border:1px solid var(--border-strong); border-radius:6px; background:var(--input-bg); color:var(--ink); resize:vertical}
+.echo-history{list-style:none; padding:0; margin:18px 0 0}
+.echo-history li{padding:12px 0; border-top:1px solid var(--border)}
+.echo-history small{font-size:12px; color:var(--muted)}
+.echo-history p{font-family:var(--serif); font-size:15px; line-height:1.85; margin:4px 0; white-space:pre-wrap}
+.echo-history p.old{color:var(--muted); font-size:14px}
+.echo-history details summary{font-size:12px; color:var(--muted); cursor:pointer}
+.echo-pick{display:flex; flex-direction:column; gap:8px}
+.echo-pick .minibtn{display:flex; justify-content:space-between; text-align:left}
+.echo-pick small{color:var(--muted)}
+
+@media (max-width:860px){
+  .echo-cols{grid-template-columns:1fr; gap:10px}
+  .echo-q[draggable=true]{cursor:auto}
+}
+@media (max-width:600px){
+  .echo-chart{height:96px}
+  .echo-write{flex-direction:column; align-items:stretch}
+  .echo-terms .lbl:not(:first-child){margin-left:0; width:100%}
+}

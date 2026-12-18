@@ -142,6 +142,7 @@ function renderHome(onlyDeck){
     (recentShown < recent.length ? '<div class="morewrap"><button class="minibtn" data-act="recent-more">再看 12 条</button></div>' : '') + '</section>';
   view.innerHTML = h;
   Studio.resume();
+  EchoPage.home();
 }
 
 /* =================================================================

@@ -392,7 +392,7 @@ function copyText(txt, okMsg){
    地址栏 # 后面记着当前页面，浏览器的前进 / 后退可以用。 */
 let curTab = "home";
 const NAV_OF = {book:"books", topic:"topics", tag:"tags", random:"search"};
-const WIDE = {books:1, book:1, insights:1, graph:1, topics:1, topic:1};
+const WIDE = {books:1, book:1, insights:1, graph:1, topics:1, topic:1, echo:1};
 function navigate(h){
   if(decodeURIComponent(location.hash) === decodeURIComponent(h)) route();
   else location.hash = h;
@@ -404,7 +404,7 @@ function route(){
   const slash = raw.indexOf("/");
   const name = slash < 0 ? raw : raw.slice(0, slash);
   const arg = slash < 0 ? "" : raw.slice(slash+1);
-  const known = {spaces:1,home:1, search:1, books:1, book:1, insights:1, graph:1, topics:1, topic:1, favs:1, annos:1, tags:1, tag:1, notes:1, myq:1, ai:1, history:1, random:1};
+  const known = {echo:1, spaces:1,home:1, search:1, books:1, book:1, insights:1, graph:1, topics:1, topic:1, favs:1, annos:1, tags:1, tag:1, notes:1, myq:1, ai:1, history:1, random:1};
   const nm = known[name] ? name : "home";
   curTab = NAV_OF[nm] || nm;
   StudyRoom.routeTo(nm);
@@ -416,6 +416,7 @@ function route(){
   closeOverlays();
   if(nm !== "graph" && typeof gRAF !== "undefined" && gRAF){ cancelAnimationFrame(gRAF); gRAF = 0; }
   if(nm === "spaces") Studio.render(arg);
+  else if(nm === "echo") EchoPage.render(arg);
   else if(nm === "home") renderHome();
   else if(nm === "search"){
     if(arg){ if(arg !== lastQuery || !lastRes){ runQuery(arg); } renderResults(); }

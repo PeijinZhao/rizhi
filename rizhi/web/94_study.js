@@ -16,9 +16,10 @@ const StudyRoom=(()=>{
     topics:'M2 6l8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4',
     graph:'M9 4a2 2 0 1 1 4 0 2 2 0 1 1-4 0zM2 14a2 2 0 1 1 4 0 2 2 0 1 1-4 0zm12 1a2 2 0 1 1 4 0 2 2 0 1 1-4 0zM5 12l5-6m2 0 3 7M6 14l8 1',
     insights:'M3 17h14M4 14v-4m4 4V6m4 8V3m4 11V8',
-    ai:'M4 3h12v14H4zM7 7h6m-6 3h6m-6 3h3'
+    ai:'M4 3h12v14H4zM7 7h6m-6 3h6m-6 3h3',
+    echo:'M8.5 10a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M6.4 6.4a5 5 0 0 0 0 7.2m7.2-7.2a5 5 0 0 1 0 7.2M4 4a8.5 8.5 0 0 0 0 12M16 4a8.5 8.5 0 0 1 0 12'
   };
-  const groups=[['home','search','history'],['books','favs','annos','tags'],['spaces','notes','myq','topics'],['graph','insights','ai']];
+  const groups=[['home','search','echo','history'],['books','favs','annos','tags'],['spaces','notes','myq','topics'],['graph','insights','ai']];
   const nav=get('nav'),buttons=new Map([...nav.querySelectorAll('button')].map(b=>[b.dataset.tab,b]));
   nav.replaceChildren();
   groups.forEach((g,i)=>{

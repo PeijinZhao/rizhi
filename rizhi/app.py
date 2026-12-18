@@ -62,6 +62,7 @@ def template_html() -> str:
     css = (WEB / "sync.css").read_text(encoding="utf-8") + "\n" + (WEB / "style.css").read_text(encoding="utf-8")
     css += "\n" + (WEB / "spaces.css").read_text(encoding="utf-8")
     css += "\n" + (WEB / "study.css").read_text(encoding="utf-8")
+    css += "\n" + (WEB / "echo.css").read_text(encoding="utf-8")
     shell = (WEB / "shell.html").read_text(encoding="utf-8")
     scripts = "\n".join(_script(p) for p in sorted(WEB.glob("[0-9][0-9]_*.js")))
     return ("<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
