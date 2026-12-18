@@ -64,16 +64,30 @@ test('describe: 跨 3 本书、跨 12 个月才算回声；名字里不含主题
   assert(yes.label.length > 0);
 });
 
-test('suggestTerms: 少于 3 条、含常见字、已有的词都不建议', () => {
+test('suggestTerms: 少于 3 条、含常见字、已有的词、全库里到处都有的词都不建议', () => {
   const hits = Echo.collect([
-    entry('爱情让人思念', '2024-01-01'), entry('爱情与思念', '2024-01-02'), entry('思念是爱情的影子', '2024-01-03'),
-    entry('爱情里的嫉妒', '2024-01-04'), entry('爱情和嫉妒', '2024-01-05'),
+    entry('一个爱情让人思念', '2024-01-01'), entry('一个爱情与思念', '2024-01-02'), entry('思念是爱情的影子', '2024-01-03'),
+    entry('一个爱情里的嫉妒', '2024-01-04'), entry('爱情和嫉妒', '2024-01-05'),
   ], {name: '爱情'});
-  const terms = Echo.suggestTerms(hits, idf, {name: '爱情', terms: ['爱情'], exclude_terms: []}).map(t => t.term);
+  // 假装全库 1000 条：「一个」到处都有，其他词很少见
+  const df = {'一个': 400};
+  const libIdf = g => Math.log(1 + 1000 / (1 + (df[g] || 5)));
+  const terms = Echo.suggestTerms(hits, libIdf, {name: '爱情', terms: ['爱情'], exclude_terms: []}).map(t => t.term);
   assert(terms.includes('思念'));
+  assert(!terms.includes('一个'));        // 命中里 3 条，但全库里同样常见
   assert(!terms.includes('嫉妒'));        // 只有 2 条
   assert(!terms.some(t => /[的了是在我你他]/.test(t)));
   assert(!terms.some(t => '爱情'.includes(t) || t.includes('爱情')));
+});
+
+test('describe: 名字优先用几条划线共有的一段话，不用主题词，不用零碎的英文字母', () => {
+  const g = [entry('春天的河水很慢', '2024-11-01'), entry('我记得河水很慢的那一年', '2024-11-02')].map(e => ({e}));
+  assert.equal(Echo.describe(g, idf, ['春']).label, '河水很慢');
+  assert.equal(Echo.describe(g, idf, ['河水']).label, '水很慢');
+  const latin = [entry('the river is slow 是一句英文', '2025-06-01'), entry('river 这个词', '2026-05-01')].map(e => ({e}));
+  assert.equal(Echo.describe(latin, idf, ['爱']).label, 'river');
+  const none = [entry('甲乙', '2025-06-01'), entry('丙丁', '2026-05-01')].map(e => ({e}));
+  assert.notEqual(Echo.describe(none, idf, []).label, '');
 });
 
 test('速度：7,100 条里收集加分月不超过 100 毫秒，600 条归组不超过 400 毫秒', () => {
@@ -153,4 +167,14 @@ test('exportMarkdown: 主题、母题和原文（书名、日期）、看法按�
   assert(md.includes('### 天·地（自动归组，未确认）'));
   assert(md.indexOf('2026-11-01（针对「规律」）：先写') < md.indexOf('2026-12-18：后写\n  - 此前 2026-11-02：旧的'));
   assert(Echo.exportMarkdown({name: '空'}).endsWith('## 我现在怎么看\n\n还没写过。\n'));
+});
+
+test('peakMonth: 划线很少的月份不算占比最高', () => {
+  const s = [{month: '2023-02', n: 2, total: 8, share: 0.25}, {month: '2024-04', n: 30, total: 400, share: 0.075},
+             {month: '2026-12', n: 40, total: 120, share: 1 / 3}, {month: '2025-01', n: 0, total: 260, share: 0},
+             {month: '2025-03', n: 3, total: 70, share: 0.043}, {month: '2025-05', n: 1, total: 55, share: 0.018}];
+  assert.equal(Echo.peakMonth(s).month, '2026-12');
+  // 每个月都只有几条（比如示例数据）时照常比
+  assert.equal(Echo.peakMonth([{month: '2023-02', n: 1, total: 3, share: 1 / 3}, {month: '2023-03', n: 1, total: 4, share: 0.25}]).month, '2023-02');
+  assert.equal(Echo.peakMonth([{month: '2024-01', n: 0, total: 0, share: 0}]), null);
 });

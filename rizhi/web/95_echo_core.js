@@ -47,7 +47,9 @@ const EchoCore = (() => {
     return hits.sort(byTime);
   }
 
-  /* 2. 建议近义词：在命中的划线里常见、在全库里少见的两字片段。 */
+  /* 2. 建议近义词：在命中的划线里比在全库里明显更常见的两字片段。
+     idf(g) = ln(1 + N/(1+df))，所以 e^idf − 1 ≈ N/(1+df)，乘上命中里的占比就是「高出全库多少倍」。
+     「一个」「自己」这种到处都有的词倍数接近 1，不会被建议。 */
   function suggestTerms(hits, idf, theme, k = 12) {
     const have = [theme.name, ...(theme.terms || []), ...(theme.exclude_terms || [])].map(norm).filter(Boolean);
     const count = new Map();
@@ -55,7 +57,9 @@ const EchoCore = (() => {
     const out = [];
     for (const [g, n] of count) {
       if (n < 3 || overlaps(g, have)) continue;
-      out.push({term: g, n, score: n / hits.length * idf(g)});
+      const lift = n / hits.length * Math.expm1(idf(g));
+      if (lift < 2) continue;
+      out.push({term: g, n, score: n * Math.log(lift)});
     }
     out.sort((a, b) => b.score - a.score || (a.term < b.term ? -1 : 1));
     return out.slice(0, k);
@@ -148,13 +152,49 @@ const EchoCore = (() => {
       books, spanMonths, first: first.slice(0, 10), last: last.slice(0, 10),
       score: books * Math.log2(1 + spanMonths),
       echo: books >= 3 && spanMonths >= 12,
-      label: [top, second].filter(Boolean).join("·") || "未命名",
+      label: shared(items, idf, words) || [top, second].filter(Boolean).join("·") || "未命名",
     };
+  }
+  // 起名优先用几条划线里真正共有的一段话（2～8 个字，越多条共有越好，其次越长越好）
+  const HAN = /\p{Script=Han}/u;
+  function shared(items, idf, words) {
+    if (items.length < 2) return "";
+    const seen = new Map();
+    items.forEach(({e}, i) => {
+      const parts = norm(e.text).split(/[^\p{L}\p{N}]+/u);
+      const add = s => { let set = seen.get(s); if (!set) seen.set(s, set = new Set()); set.add(i); };
+      for (const part of parts) {
+        if (!HAN.test(part)) { if (part.length >= 4 && part.length <= 16) add(part); continue; }   // 外文按整个词算
+        for (let a = 0; a < part.length - 1; a++) for (let len = 2; len <= 8 && a + len <= part.length; len++) add(part.slice(a, a + len));
+      }
+    });
+    let best = null;
+    for (const [s, set] of seen) {
+      if (set.size < Math.max(2, Math.ceil(items.length / 3))) continue;
+      if (overlaps(s, words) || (!HAN.test(s) && s.length < 4) || [...s].every(ch => STOP.test(ch))) continue;
+      if (s.length === 2 && STOP.test(s)) continue;
+      let w = 0;
+      for (let i = 0; i + 2 <= s.length; i++) w += idf(s.slice(i, i + 2));
+      const key = [set.size, Math.min(s.length, 6), w];
+      if (!best || key[0] > best.key[0] || (key[0] === best.key[0] && (key[1] > best.key[1] || (key[1] === best.key[1] && (key[2] > best.key[2] || (key[2] === best.key[2] && s < best.s))))))
+        best = {s, key};
+    }
+    return best ? best.s : "";
   }
 
   /* 6. 你写过的：命中的划线里，读书时写的想法和在日知里写的批注，按时间排。 */
   function ownWords(hits) {
     return hits.filter(h => (h.e.th && h.e.th.trim()) || (h.e.note && h.e.note.trim())).sort(byTime);
+  }
+
+  /* 占比最高的月份：只看划线数不太少的月份（至少是有划线月份中位数的一半），免得某个月只划了几条就显得很突出。 */
+  function peakMonth(series) {
+    const totals = series.map(m => m.total).filter(n => n > 0).sort((a, b) => a - b);
+    if (!totals.length) return null;
+    const floor = Math.max(1, Math.ceil(totals[totals.length >> 1] / 2));
+    let best = null;
+    for (const m of series) if (m.n && m.total >= floor && (!best || m.share > best.share)) best = m;
+    return best;
   }
 
   /* ---------- 按意思归组（可选，用你自己的 API Key） ---------- */
@@ -244,6 +284,6 @@ const EchoCore = (() => {
     return md;
   }
 
-  return {collect, suggestTerms, monthly, motifs, describe, ownWords, monthsBetween, bigrams,
+  return {collect, suggestTerms, monthly, motifs, describe, ownWords, monthsBetween, bigrams, peakMonth,
     aiLines, aiPrompt, aiGroups, spacePlan, exportMarkdown};
 })();

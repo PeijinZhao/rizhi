@@ -308,7 +308,7 @@ const EchoPage = (() => {
   function renderTheme(t) {
     const c = last = compute(t);
     const dated = c.hits.filter(h => h.e.ts);
-    const peak = c.series.reduce((p, m) => (m.share > (p ? p.share : 0) ? m : p), null);
+    const peak = EchoCore.peakMonth(c.series);
     let h = '<div class="echo-head"><h1>' + esc(t.name) + '</h1><span class="echo-status" id="echoStatus">' + esc(status) + '</span>' +
       '<span class="spacer"></span>' + (c.hits.length ? btn("export", "导出") + btn("space", "存进思维空间") : '') + btn("forget", "从列表移除") + '</div>';
     h += '<div class="echo-terms"><span class="lbl">主题词</span>' + t.terms.map(w => '<span class="echo-tag">' + esc(w) +
