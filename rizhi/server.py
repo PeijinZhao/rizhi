@@ -33,7 +33,7 @@ CFG = _config.load()
 PORT = CFG.port
 HOST = "127.0.0.1"
 from .spaces import snapshot
-VERSION = "9"
+VERSION = "10"
 SPACES_DB = CFG.file("spaces.sqlite3")
 IDLE_EXIT_SECONDS = 6 * 3600          # 6 小时没人用就自己退出，不常驻
 MYNOTES_FILE = CFG.file("mynotes.json")

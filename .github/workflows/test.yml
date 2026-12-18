@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: 前端纯函数测试
+        run: node --test tests/*.test.cjs
       - run: python -m rizhi build
       - run: npm install --no-save jsdom@24
       - run: node tests/study_ui.cjs data/日知.html

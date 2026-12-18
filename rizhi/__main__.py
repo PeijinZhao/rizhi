@@ -33,7 +33,7 @@ for _s in (sys.stdout, sys.stderr):
 
 from . import config as _config  # noqa: E402
 
-SERVER_VERSION = "9"
+SERVER_VERSION = "10"
 
 
 # ---------------------------------------------------------------- helpers
@@ -104,12 +104,33 @@ def cmd_build(cfg) -> int:
     return 0
 
 
-def cmd_start(cfg, no_browser: bool = False) -> int:
+SOURCE_SUFFIXES = {".py", ".js", ".css", ".html", ".json"}
+
+
+def _page_stale(cfg) -> bool:
+    """程序文件或笔记索引比检索台新，就说明检索台该重新生成了。"""
     if not cfg.page.exists():
+        return True
+    built = cfg.page.stat().st_mtime
+    code = _config.ROOT / "rizhi"
+    newest = max((p.stat().st_mtime for p in code.rglob("*")
+                  if p.suffix in SOURCE_SUFFIXES and "__pycache__" not in p.parts), default=0)
+    for p in (cfg.entries, cfg.books):
+        if p.exists():
+            newest = max(newest, p.stat().st_mtime)
+    return newest > built
+
+
+def cmd_start(cfg, no_browser: bool = False) -> int:
+    if not cfg.page.exists() or not cfg.entries.exists():
         print("第一次运行，先生成检索台……")
         code = cmd_build(cfg)
         if code:
             return code
+    elif _page_stale(cfg):
+        print("程序更新过，重新生成检索台……")
+        from . import app
+        app.build_app(cfg)
     v = _ping(cfg.port)
     if v and v != SERVER_VERSION:
         print("发现旧版本的本地服务，重启一下……")
