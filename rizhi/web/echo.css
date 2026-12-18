@@ -68,6 +68,8 @@
 .echo-motif footer .echo-note{display:inline; margin:0 0 0 6px}
 .echo-monthbar{font-size:13.5px; color:var(--qing); margin:0 0 8px}
 .echo-loose{margin:10px 0 0}
+.echo-filter{display:block; width:100%; max-width:360px; font:inherit; font-size:14px; padding:6px 10px; margin:4px 0 6px; border:1px solid var(--border-strong); border-radius:5px; background:var(--input-bg); color:var(--ink)}
+.echo-filter:focus{outline:2px solid var(--qing); outline-offset:1px}
 .echo-loose summary{cursor:pointer; font-size:13.5px; color:var(--muted); padding:6px 0}
 
 .echo-side h3{font:600 16px var(--serif); margin:0 0 8px; color:var(--qing)}

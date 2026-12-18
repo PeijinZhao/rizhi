@@ -16,7 +16,7 @@ const EchoPage = (() => {
     pendingRefl: Array.isArray(cached.pendingRefl) ? cached.pendingRefl : [],
   };
   let status = "正在连接…", loaded = false, tried = false, timer = 0, conflict = false;
-  let ui = {name: "", month: null, open: new Set(), target: "", replaces: null, draft: "", loose: 50};
+  let ui = {name: "", month: null, open: new Set(), target: "", replaces: null, draft: "", loose: 50, filter: ""};
   let last = null;      // 最近一次计算结果，供按钮使用
   let ai = {name: "", busy: false, msg: "", groups: []};   // 按意思归组的建议，只在这次打开页面期间保留
 
@@ -198,7 +198,7 @@ const EchoPage = (() => {
   function render(arg, keep) {
     if (!tried) { tried = true; connect(); }
     const name = (arg || "").trim();
-    if (!keep || name !== ui.name) ui = {name, month: null, open: new Set(), target: "", replaces: null, draft: "", loose: 50};
+    if (!keep || name !== ui.name) ui = {name, month: null, open: new Set(), target: "", replaces: null, draft: "", loose: 50, filter: ""};
     if (!name) return renderIndex();
     renderTheme(ensure(name));
   }
@@ -338,9 +338,16 @@ const EchoPage = (() => {
       main += groups.length ? groups.map(motifCard).join("") :
         '<p class="echo-empty">这些划线用词各不相同，暂时归不成组。可以手动归组，或点「按意思再分一次组」。</p>';
       if (c.truncated) main += '<p class="echo-note">命中太多，自动归组只看了占比最高的那些月份里的 600 条。</p>';
-      if (c.loose.length) main += '<details class="echo-loose"' + (ui.looseOpen || !groups.length ? " open" : "") + '><summary>未归组 ' + c.loose.length +
-        ' 条（可以拖进上面任一组，或点「归到…」）</summary>' + c.loose.slice(0, ui.loose).map(x => quote(x, true)).join("") +
-        (c.loose.length > ui.loose ? '<div class="morewrap">' + btn("more", "再显示 50 条") + '</div>' : '') + '</details>';
+      if (c.loose.length) {
+        const f = ui.filter.trim().toLowerCase();
+        const list = f ? c.loose.filter(x => x.e.text.toLowerCase().includes(f) || BOOKS[x.e.b].t.toLowerCase().includes(f)) : c.loose;
+        main += '<details class="echo-loose"' + (ui.looseOpen || f || !groups.length ? " open" : "") + '><summary>未归组 ' + c.loose.length +
+          ' 条（可以拖进上面任一组，或点「归到…」）</summary>' +
+          '<input id="echoFilter" class="echo-filter" type="search" placeholder="在这些划线里找：一个词或书名" aria-label="在未归组的划线里找" value="' + esc(ui.filter) + '">' +
+          (f ? '<p class="echo-note">找到 ' + list.length + ' 条</p>' : '') +
+          list.slice(0, ui.loose).map(x => quote(x, true)).join("") +
+          (list.length > ui.loose ? '<div class="morewrap">' + btn("more", "再显示 50 条") + '</div>' : '') + '</details>';
+      }
     }
     const side = '<h3>你写过的</h3>' + (c.own.length ? c.own.map(x => '<div class="echo-own"><small>' + (x.e.ts ? x.e.ts.slice(0, 10) : '') +
       ' 《' + esc(BOOKS[x.e.b].t) + '》</small><p class="src">' + esc(short(x.e.text, 60)) + '</p>' +
@@ -595,7 +602,21 @@ const EchoPage = (() => {
       document.querySelector('[data-echo="save"]').click();
     }
   });
-  view.addEventListener("input", ev => { if (ev.target.id === "echoText") ui.draft = ev.target.value; });
+  let filterTimer = 0;
+  view.addEventListener("input", ev => {
+    if (ev.target.id === "echoText") ui.draft = ev.target.value;
+    if (ev.target.id === "echoFilter" && curTab === "echo") {
+      ui.filter = ev.target.value;
+      clearTimeout(filterTimer);
+      filterTimer = setTimeout(() => {
+        const y = scrollY;
+        render(ui.name, true);
+        scrollTo(0, y);
+        const f = document.getElementById("echoFilter");
+        if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+      }, 200);
+    }
+  });
   view.addEventListener("contextmenu", ev => {
     const el = ev.target.closest('[data-echo="addterm"]');
     if (!el || curTab !== "echo") return;

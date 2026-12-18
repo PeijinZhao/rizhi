@@ -5,6 +5,7 @@
 const EchoCore = (() => {
   const WORD = /^[\p{L}\p{N}]+$/u;          // 只要汉字、字母、数字组成的片段
   const STOP = /[的了是在我你他她它这那]/;     // 含这些字的片段太常见，不拿来建议或起名
+  const FILLER = /[不也都就会个还又才很太再却但而]/;   // 建议近义词时再多挡掉这些虚字
 
   const norm = s => String(s || "").trim().toLowerCase();
   const uniq = a => [...new Set(a)];
@@ -56,7 +57,7 @@ const EchoCore = (() => {
     for (const {e} of hits) for (const g of bigrams(e.text)) count.set(g, (count.get(g) || 0) + 1);
     const out = [];
     for (const [g, n] of count) {
-      if (n < 3 || overlaps(g, have)) continue;
+      if (n < 3 || overlaps(g, have) || FILLER.test(g)) continue;
       const lift = n / hits.length * Math.expm1(idf(g));
       if (lift < 2) continue;
       out.push({term: g, n, score: n * Math.log(lift)});

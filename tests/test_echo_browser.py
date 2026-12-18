@@ -148,6 +148,18 @@ class EchoBrowserTest(unittest.TestCase):
         self.assertIn("已确认", page.inner_text(".echo-motif header"))
         self.assertEqual(len(self.motifs(page)[0]["ids"]), 2)
 
+        # 未归组很多时，用书名或词找到要归组的那条
+        page.locator("details.echo-loose summary").click()
+        page.locator("#echoFilter").press_sequentially("人间词话")
+        page.wait_for_timeout(500)
+        self.assertEqual(page.locator("details.echo-loose .echo-q").count(), 1)
+        self.assertIn("找到 1 条", page.inner_text("details.echo-loose"))
+        self.assertEqual(page.evaluate("document.activeElement.id"), "echoFilter")
+        page.locator("details.echo-loose .echo-q [data-echo=move]").click()
+        page.locator(".echo-pick [data-key]", has_text="新的一组").first.click()
+        page.wait_for_timeout(200)
+        self.assertEqual(len(self.motifs(page)[0]["ids"]), 3)
+
         # 5. 存进思维空间：跳到新空间，根节点是「天」，母题节点的引用数等于组里的条数
         page.click("[data-echo=space]")
         page.wait_for_timeout(500)
@@ -155,7 +167,7 @@ class EchoBrowserTest(unittest.TestCase):
         nodes = page.evaluate("JSON.parse(localStorage.getItem('rizhi_spaces_v1')).spaces[0].nodes")
         self.assertEqual((nodes[0]["title"], nodes[0]["type"]), ("天", "问题"))
         motif = next(n for n in nodes if n["type"] == "观点")
-        self.assertEqual((motif["title"], len(motif["refs"])), ("新的一组", 2))
+        self.assertEqual((motif["title"], len(motif["refs"])), ("新的一组", 3))
         self.assertTrue(any(n["type"] == "思考" and "离线时写的一句" in n["text"] for n in nodes))
         page.close()
 
