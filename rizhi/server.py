@@ -7,7 +7,8 @@
   1. 一键重建：笔记文件夹里有新笔记时，重新解析 → 图谱 → 生成检索台；
   2. （实验性）用微信读书官方 API Key 拉取新划线；
   3. 把浏览器里写的「我的笔记 / 我的问题」存进数据文件夹；
-  4. 自动备份你的收藏、批注、标签等（data/userdata.json）。
+  4. 自动备份你的收藏、批注、标签等（data/userdata.json）；
+  5. 保存思维空间和回声（data/spaces.sqlite3）。
 
 页面和服务之间通过一个隐藏的 iframe（/bridge.html）用 postMessage 通信，
 这样不管 Safari 还是 Chrome、文件是 file:// 打开的都能用。
@@ -33,6 +34,7 @@ CFG = _config.load()
 PORT = CFG.port
 HOST = "127.0.0.1"
 from .spaces import snapshot
+from . import echo
 VERSION = "10"
 SPACES_DB = CFG.file("spaces.sqlite3")
 IDLE_EXIT_SECONDS = 6 * 3600          # 6 小时没人用就自己退出，不常驻
@@ -232,7 +234,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _guard(self) -> bool:
         """只允许同源（bridge 页）发起的请求；别的网站即使知道端口也调不动。"""
-        if self.path.split("?")[0] == "/api/spaces":
+        route = self.path.split("?")[0]
+        if route == "/api/spaces" or route == "/api/echo" or route.startswith("/api/echo/"):
             import secrets
             key = CFG.file("spaces.key")
             expected = key.read_text(encoding="ascii").strip() if key.exists() else ""
@@ -273,6 +276,8 @@ class Handler(BaseHTTPRequestHandler):
             from urllib.parse import parse_qs, urlsplit
             version = parse_qs(urlsplit(self.path).query).get("rev", [None])[0]
             return self._send(*snapshot(SPACES_DB, version=version))
+        if path == "/api/echo":
+            return self._send(200, echo.load(SPACES_DB))
         if path == "/api/ping":
             return self._send(200, {"ok": True, "v": VERSION})
         if path == "/api/status":
@@ -319,6 +324,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"job": _job_public()})
             if path == "/api/spaces":
                 return self._send(*snapshot(SPACES_DB, body))
+            if path == "/api/echo/themes":
+                return self._send(*echo.save_themes(SPACES_DB, body))
+            if path == "/api/echo/reflections":
+                return self._send(*echo.add_reflections(SPACES_DB, body))
             if path == "/api/userdata":
                 return self._send(200, save_userdata(body))
             if path == "/api/shutdown":

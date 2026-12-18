@@ -9,6 +9,7 @@ import tempfile
 
 from .audit import discover_markdown_files
 from .config import ROOT, Config
+from . import echo
 
 DATA = ("userdata", "mynotes", "myquestions", "topics", "lineage", "reading_times")
 MANIFEST = "SHA256.json"
@@ -42,8 +43,11 @@ def verify(root: Path):
         with _connect(db) as conn:
             if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("空间数据库校验失败")
-            for row in conn.execute("SELECT content FROM spaces"):
-                json.loads(row[0])
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "spaces" in tables:
+                for row in conn.execute("SELECT content FROM spaces"):
+                    json.loads(row[0])
+            echo.check(conn)
     return len(expected)
 
 

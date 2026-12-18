@@ -37,7 +37,7 @@ function api(method, path, body){
     return new Promise(function(resolve){
       const id = "m" + (++bridgeSeq);
       bridgeWait.set(id, resolve);
-      bridgeFrame.contentWindow.postMessage({rb:1, id:id, method:method, path:path, body:body, spaceKey:path.startsWith("/api/spaces") ? __SPACE_KEY__ : ""}, RB_ORIGIN);
+      bridgeFrame.contentWindow.postMessage({rb:1, id:id, method:method, path:path, body:body, spaceKey:/^\/api\/(spaces|echo)(\/|$|\?)/.test(path) ? __SPACE_KEY__ : ""}, RB_ORIGIN);
       setTimeout(function(){
         if(bridgeWait.has(id)){ bridgeWait.delete(id); SYNC.conn = "offline"; resolve({ok:false, status:0, data:{error:"timeout"}}); }
       }, 90000);
