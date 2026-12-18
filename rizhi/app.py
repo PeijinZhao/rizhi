@@ -48,12 +48,22 @@ def _read_json(p: Path, default):
         return default
 
 
+def _script(path: Path) -> str:
+    """Inline named Studio sections in their original lexical scope, offline."""
+    def include(match):
+        section = WEB / match[1]
+        return section.read_text(encoding="utf-8")
+
+    source = path.read_text(encoding="utf-8")
+    return re.sub(r"(?m)^ *// @include (spaces/[a-z-]+\.js)$", include, source)
+
+
 def template_html() -> str:
     css = (WEB / "sync.css").read_text(encoding="utf-8") + "\n" + (WEB / "style.css").read_text(encoding="utf-8")
     css += "\n" + (WEB / "spaces.css").read_text(encoding="utf-8")
     css += "\n" + (WEB / "study.css").read_text(encoding="utf-8")
     shell = (WEB / "shell.html").read_text(encoding="utf-8")
-    scripts = "".join(p.read_text(encoding="utf-8") for p in sorted(WEB.glob("[0-9][0-9]_*.js")))
+    scripts = "\n".join(_script(p) for p in sorted(WEB.glob("[0-9][0-9]_*.js")))
     return ("<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
             "<title>日知</title>\n<link rel=\"icon\" href=\"" + FAVICON + "\">\n<style>\n" + css + "</style>\n"

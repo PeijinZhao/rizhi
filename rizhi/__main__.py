@@ -210,7 +210,21 @@ def main(argv: list[str] | None = None) -> int:
     ws_sync = wsub.add_parser("sync")
     ws_sync.add_argument("--full", action="store_true")
 
+    for name, help_text in [("backup", "生成可迁移的日知副本"), ("verify", "校验未使用的恢复副本")]:
+        sub.add_parser(name, help=help_text).add_argument("folder", type=Path)
     args = ap.parse_args(argv)
+    if args.cmd in ("backup", "verify"):
+        import sqlite3
+        from . import recovery
+        try:
+            folder = args.folder.expanduser()
+            count = (recovery.backup(_config.load(), folder) if args.cmd == "backup"
+                     else recovery.verify(folder))
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            print(f"操作失败：{exc}", file=sys.stderr)
+            return 1
+        print(f"已校验 {count} 个文件：{folder}")
+        return 0
     cfg = _config.ensure()
     cmd = args.cmd or "start"
     if cmd == "start":
