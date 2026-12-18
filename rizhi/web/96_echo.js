@@ -176,16 +176,19 @@ const EchoPage = (() => {
     t.motifs = t.motifs.filter(m => m.ids.length);
   }
   function moveTo(id, key) {
+    // 先找到目标组，再从别的组里拿出来；放回它本来所在的组什么也不做
     const t = theme(ui.name);
-    if (key !== "new" && !last.auto.some(g => g.key === key) && !t.motifs.some(m => m.id === key)) return;
-    detach(t, id);
     let m;
-    if (key === "new") {
-      m = {id: rid("m", 8), label: "新的一组", ids: [], source: "manual"};
-      t.motifs.push(m);
-    } else m = confirmGroup(key);
-    if (!m) return;
-    if (!m.ids.includes(id)) m.ids.push(id);
+    if (key === "new") m = {id: rid("m", 8), label: "新的一组", ids: [], source: "manual"};
+    else {
+      m = confirmGroup(key);
+      if (!m) return;
+      if (m.ids.includes(id)) return render(ui.name, true);
+    }
+    for (const o of t.motifs) if (o !== m && o.ids.includes(id)) { o.ids = o.ids.filter(x => x !== id); o.source = "manual"; }
+    t.motifs = t.motifs.filter(o => o === m || o.ids.length);
+    if (key === "new") t.motifs.push(m);
+    m.ids.push(id);
     m.source = "manual";
     saveThemes();
     render(ui.name, true);
@@ -315,7 +318,7 @@ const EchoPage = (() => {
       '<button data-echo="unex" data-w="' + esc(w) + '" aria-label="删除排除词 ' + esc(w) + '">×</button></span>').join("") +
       '<input id="echoAddEx" maxlength="12" placeholder="+ 排除" aria-label="添加排除词"></div>';
     if (c.suggest.length) h += '<div class="echo-suggest"><span class="lbl">建议</span>' + c.suggest.map(s =>
-      '<button class="chip" data-echo="addterm" data-w="' + esc(s.term) + '" title="点一下加入主题词；右键或长按加入排除词">' + esc(s.term) + '<small>' + s.n + '</small></button>').join("") + '</div>';
+      '<button class="chip" data-echo="addterm" data-w="' + esc(s.term) + '" title="点一下加入主题词；右键加入排除词">' + esc(s.term) + '<small>' + s.n + '</small></button>').join("") + '</div>';
     if (!c.hits.length) {
       h += '<p class="echo-empty">书库里没有提到「' + esc(t.name) + '」的划线。换一个更常见的说法试试，比如用「孤独」代替「孤单」。</p>';
       view.innerHTML = h + reflectBox(t);

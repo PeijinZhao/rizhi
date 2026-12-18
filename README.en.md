@@ -22,6 +22,15 @@ The interface is in Simplified Chinese. It was built for highlights exported fro
 
 ## Features
 
+**Echo: the same thought, across years and books**
+
+- Type a theme and Rizhi gathers every matching highlight across books and years, laid out by month: bars show the count, the line shows its share of everything you highlighted that month.
+- Highlights that say similar things are grouped into motifs; a motif spanning at least 3 books and 12 months is marked as an echo. Regroup by hand, or optionally ask Claude (with your own API key) to group by meaning.
+- Write down "what I think now". Entries are append-only; a month later, Echo shows what you wrote last time and asks whether you still see it that way.
+- Save a theme as a thinking space, or export it as Markdown. See [docs/回声.md](docs/回声.md) (Chinese).
+
+![Echo](docs/images/echo.png)
+
 **Find what you have read**
 
 - **Today**: a short daily deck of old highlights, plus "on this day" and recent reading.
@@ -78,6 +87,7 @@ Switch back to the sample data with `python3 -m rizhi use --sample`.
 
 - Your notes folder is only read (written only if you use the experimental sync).
 - Thinking spaces are saved to `data/spaces.sqlite3` (the last 30 changed snapshots are kept).
+- Echo themes and your "what I think now" entries live in the same database; entries are append-only.
 - Favorites, annotations, tags and topics live in the browser and are backed up to `data/userdata.json`.
 - The generated page is `data/日知.html`. It contains a local access key, so don't share it or the `data/` folder.
 - The local server listens on `127.0.0.1` only and exits after 6 idle hours.

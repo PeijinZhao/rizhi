@@ -43,3 +43,18 @@ jobs:
       - run: python -m rizhi build
       - run: npm install --no-save jsdom@24
       - run: node tests/study_ui.cjs data/日知.html
+
+  echo-browser:
+    name: 回声 · 浏览器测试
+    runs-on: ubuntu-latest
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: 回声页面（示例数据，无头 Chromium）
+        run: python -m unittest tests.test_echo_browser -v
