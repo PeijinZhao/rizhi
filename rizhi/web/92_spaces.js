@@ -160,6 +160,17 @@ const Studio = (() => {
     }
     spaces.unshift(s);save();jump(s,r);
   }
-  return {render,capture,find,notesIndex,topic,resume};
+  // 回声 → 思维空间：根节点是主题，确认过的母题直接引用 entry_id，每条「我现在怎么看」是一个思考节点
+  function fromEcho(spec){
+    const plan=EchoCore.spacePlan(spec), made={}, s={id:uid(),nodes:[]};
+    for(const p of plan){
+      const n=newNode(p.title,p.parent?made[p.parent].id:null,p.type);
+      n.text=p.text;n.refs=p.refs.filter(id=>ID_MAP.has(id));
+      made[p.key]=n;s.nodes.push(n);
+    }
+    spaces.unshift(s);save();jump(s,s.nodes[0]);
+    return s;
+  }
+  return {render,capture,find,notesIndex,topic,resume,fromEcho};
 })();
 

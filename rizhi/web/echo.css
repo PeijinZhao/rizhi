@@ -60,6 +60,12 @@
 .echo-q small{font-size:12px; color:var(--muted)}
 .echo-q small .echo-link{margin-right:4px}
 .echo-q[draggable=true]{cursor:grab}
+.echo-ai{display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:0 0 12px}
+.echo-ai .echo-note{margin:0}
+.echo-motif.ai{border-style:dashed; border-color:var(--accent)}
+.echo-motif.ai header .mk{color:var(--accent)}
+.echo-why{font-size:13.5px; color:var(--muted); line-height:1.7; margin:0 0 4px}
+.echo-motif footer .echo-note{display:inline; margin:0 0 0 6px}
 .echo-monthbar{font-size:13.5px; color:var(--qing); margin:0 0 8px}
 .echo-loose{margin:10px 0 0}
 .echo-loose summary{cursor:pointer; font-size:13.5px; color:var(--muted); padding:6px 0}

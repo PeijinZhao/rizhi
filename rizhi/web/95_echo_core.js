@@ -157,5 +157,93 @@ const EchoCore = (() => {
     return hits.filter(h => (h.e.th && h.e.th.trim()) || (h.e.note && h.e.note.trim())).sort(byTime);
   }
 
-  return {collect, suggestTerms, monthly, motifs, describe, ownWords, monthsBetween, bigrams};
+  /* ---------- 按意思归组（可选，用你自己的 API Key） ---------- */
+  const AI_PROMPT = `下面是同一个读者在不同年份、不同书里划下的句子，主题是「{主题}」。
+请按「表达的是同一个意思或同一种关切」把它们分组，而不是按用词是否相同。
+要求：
+1. 只分出至少包含 2 句、且确实是同一个意思的组；拿不准的句子不要硬塞。
+2. 每组起一个不超过 12 个字的名字，用读者自己会说的话，不用术语。
+3. 每组附一句不超过 40 个字的理由，说明这些句子共同在说什么。
+4. 只输出 JSON，不要任何其他文字，格式：
+{"groups":[{"label":"…","ids":["…"],"why":"…"}]}
+句子：
+`;
+  const clean = t => String(t || "").replace(/[\t\r\n]+/g, " ").trim();
+
+  // 要发送的句子：先放还没归进你确认过的组的，每条截到 200 字。只有 id、书名、年份、原文，不含想法和批注。
+  function aiLines(hits, bookTitle, confirmed = [], max = 300) {
+    const taken = new Set(confirmed.flatMap(m => m.ids));
+    const order = hits.filter(h => !taken.has(h.e.id)).concat(hits.filter(h => taken.has(h.e.id)));
+    return order.slice(0, max).map(h => ({
+      id: h.e.id,
+      line: [h.e.id, clean(bookTitle(h.e.b)), (h.e.ts || "").slice(0, 4) || "不详", Array.from(clean(h.e.text)).slice(0, 200).join("")].join("\t"),
+    }));
+  }
+  function aiPrompt(name, lines) {
+    return AI_PROMPT.replace("{主题}", name) + lines.map(x => x.line).join("\n");
+  }
+  // 校验返回：只认这次发出去的 id，每组 2～40 条，名字 1～12 字；一条只进一组；不合格的组整组丢掉。
+  function aiGroups(text, sentIds) {
+    const sent = new Set(sentIds);
+    let data;
+    try {
+      const raw = String(text || "").trim().replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "");
+      data = JSON.parse(raw);
+    } catch (e) { return null; }
+    if (!data || !Array.isArray(data.groups)) return null;
+    const used = new Set(), out = [];
+    for (const g of data.groups) {
+      if (!g || typeof g !== "object" || !Array.isArray(g.ids) || typeof g.label !== "string") continue;
+      const label = g.label.trim(), n = Array.from(label).length;
+      if (n < 1 || n > 12) continue;
+      if (!g.ids.every(id => typeof id === "string" && sent.has(id))) continue;
+      const ids = [...new Set(g.ids)].filter(id => !used.has(id));
+      if (ids.length < 2 || ids.length > 40) continue;
+      ids.forEach(id => used.add(id));
+      out.push({label, ids, why: typeof g.why === "string" ? Array.from(g.why.trim()).slice(0, 80).join("") : ""});
+    }
+    return out;
+  }
+
+  /* ---------- 存进思维空间：先排好节点，再交给 Studio 去建 ---------- */
+  // motifs: [{label, ids, books, first, last}]；reflections: [{created, body, motif}]，motif 是母题的 label 或空
+  function spacePlan({title, summary = "", motifs = [], reflections = []}) {
+    const nodes = [{key: "root", parent: null, type: "问题", title, text: summary, refs: []}];
+    motifs.forEach((m, i) => nodes.push({key: "m" + i, parent: "root", type: "观点", title: m.label, refs: m.ids.slice(),
+      text: (m.books ? "跨 " + m.books + " 本书" : "") + (m.first ? " · " + m.first + " → " + m.last : "") + (m.why ? "\n\n" + m.why : "")}));
+    reflections.slice().sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : 0)).forEach((r, i) => {
+      const at = motifs.findIndex(m => m.label === r.motif);
+      const body = String(r.body).trim();
+      nodes.push({key: "r" + i, parent: at >= 0 ? "m" + at : "root", type: "思考",
+        title: Array.from(body.split("\n")[0]).slice(0, 24).join(""), text: String(r.created).slice(0, 10) + "\n\n" + body, refs: []});
+    });
+    return nodes;
+  }
+
+  /* ---------- 导出 Markdown ---------- */
+  // groups: [{label, auto, books, first, last, items: [{text, book, date}]}]；reflections: [{created, body, motif, older: [{created, body}]}]
+  function exportMarkdown({name, terms = [], exclude = [], stats = "", groups = [], reflections = [], date = ""}) {
+    const q = t => String(t).split("\n").map(l => "> " + l).join("\n");
+    let md = "# 回声 · " + name + "\n\n";
+    md += "主题词：" + (terms.length ? terms.join("、") : name) + (exclude.length ? "　排除：" + exclude.join("、") : "") + "\n";
+    if (stats) md += stats + "\n";
+    if (date) md += "导出于 " + date + "\n";
+    if (groups.length) {
+      md += "\n## 母题\n";
+      for (const g of groups) {
+        md += "\n### " + g.label + (g.auto ? "（自动归组，未确认）" : "") + "\n\n";
+        if (g.books) md += g.books + " 本书" + (g.first ? " · " + g.first + " → " + g.last : "") + "\n\n";
+        md += g.items.map(it => q(it.text) + "\n>\n> ——《" + it.book + "》" + (it.date ? " " + it.date : "")).join("\n\n") + "\n";
+      }
+    }
+    md += "\n## 我现在怎么看\n\n";
+    const rs = reflections.slice().sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : 0));
+    md += rs.length ? rs.map(r => "- " + String(r.created).slice(0, 10) + (r.motif ? "（针对「" + r.motif + "」）" : "") + "：" +
+      String(r.body).trim().replace(/\n/g, "\n  ") + (r.older && r.older.length ? "\n" + r.older.map(o => "  - 此前 " + String(o.created).slice(0, 10) + "：" +
+      String(o.body).trim().replace(/\n/g, " ")).join("\n") : "")).join("\n") + "\n" : "还没写过。\n";
+    return md;
+  }
+
+  return {collect, suggestTerms, monthly, motifs, describe, ownWords, monthsBetween, bigrams,
+    aiLines, aiPrompt, aiGroups, spacePlan, exportMarkdown};
 })();

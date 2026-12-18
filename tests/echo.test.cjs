@@ -89,3 +89,68 @@ test('速度：7,100 条里收集加分月不超过 100 毫秒，600 条归组�
   Echo.motifs(hits.slice(0, 600), sim);
   assert(performance.now() - t < 400, 'motifs ' + (performance.now() - t));
 });
+
+test('aiLines: 只发 id、书名、年份、原文，不含想法和批注；没归组的优先，最多 300 条，原文截到 200 字', () => {
+  const long = '天'.repeat(250);
+  const a = entry('甲句', '2023-05-01', 0, {th: '我的想法', note: '我的批注'}), b = entry(long, '', 1), c = entry('丙\t句\n换行', '2024-02-02', 0);
+  const hits = [a, b, c].map(e => ({e}));
+  const lines = Echo.aiLines(hits, i => ['书甲', '书乙'][i], [{ids: [a.id]}], 300);
+  assert.deepEqual(lines.map(x => x.id), [b.id, c.id, a.id]);
+  const all = lines.map(x => x.line).join('\n');
+  assert(!all.includes('我的想法') && !all.includes('我的批注'));
+  const [id, book, year, text] = lines[0].line.split('\t');
+  assert.deepEqual([id, book, year, Array.from(text).length], [b.id, '书乙', '不详', 200]);
+  assert.equal(lines[1].line, c.id + '\t书甲\t2024\t丙 句 换行');
+  assert.equal(Echo.aiLines(hits, () => 'x', [], 2).length, 2);
+  const prompt = Echo.aiPrompt('天', lines);
+  assert(prompt.startsWith('下面是同一个读者在不同年份、不同书里划下的句子，主题是「天」。'));
+  assert(prompt.endsWith(lines[2].line));
+});
+
+test('aiGroups: 只认发出去的 id，每组 2～40 条，名字 1～12 字，一条只进一组，坏格式返回 null', () => {
+  const sent = ['e1', 'e2', 'e3', 'e4', 'e5'];
+  const reply = '```json\n' + JSON.stringify({groups: [
+    {label: '天地无私', ids: ['e1', 'e2', 'e2'], why: '天不偏爱谁'},
+    {label: '外来的 id', ids: ['e3', 'zz9']},
+    {label: '名字太长了超过十二个字的组名', ids: ['e3', 'e4']},
+    {label: '只剩一条', ids: ['e1', 'e5']},
+    {label: '  ', ids: ['e3', 'e4']},
+    {label: '规律', ids: ['e3', 'e4', 'e5']},
+  ]}) + '\n```';
+  assert.deepEqual(Echo.aiGroups(reply, sent), [
+    {label: '天地无私', ids: ['e1', 'e2'], why: '天不偏爱谁'},
+    {label: '规律', ids: ['e3', 'e4', 'e5'], why: ''},
+  ]);
+  const many = Array.from({length: 41}, (_, i) => 'x' + i);
+  assert.deepEqual(Echo.aiGroups(JSON.stringify({groups: [{label: '太多', ids: many}]}), many), []);
+  assert.equal(Echo.aiGroups('抱歉，我不能', sent), null);
+  assert.equal(Echo.aiGroups('{"stances":[]}', sent), null);
+});
+
+test('spacePlan: 根节点是主题（问题），母题是观点并直接引用 entry_id，每条看法是思考节点、正文以日期开头', () => {
+  const nodes = Echo.spacePlan({title: '天', summary: '11 条', motifs: [
+    {label: '规律', ids: ['e1', 'e2', 'e3'], books: 2, first: '2023-02', last: '2024-08'},
+  ], reflections: [
+    {created: '2026-12-18T10:00:00Z', body: '后来\n第二句', motif: ''},
+    {created: '2026-11-01T10:00:00Z', body: '先写的一句', motif: '规律'},
+  ]});
+  assert.deepEqual(nodes.map(n => [n.key, n.parent, n.type, n.title]), [
+    ['root', null, '问题', '天'], ['m0', 'root', '观点', '规律'], ['r0', 'm0', '思考', '先写的一句'], ['r1', 'root', '思考', '后来'],
+  ]);
+  assert.deepEqual(nodes[1].refs, ['e1', 'e2', 'e3']);
+  assert(nodes[3].text.startsWith('2026-12-18\n\n后来'));
+  assert(['问题', '观点', '思考'].includes(nodes[2].type));
+});
+
+test('exportMarkdown: 主题、母题和原文（书名、日期）、看法按时间排，带修改历史', () => {
+  const md = Echo.exportMarkdown({name: '天', terms: ['天', '天地'], exclude: ['天下'], stats: '3 条 · 2 本书', date: '2026-12-18',
+    groups: [{label: '规律', books: 2, first: '2023-02', last: '2024-08', items: [{text: '天行有常', book: '荀子', date: '2023-02'}]},
+             {label: '天·地', auto: true, items: [{text: '天长地久', book: '道德经', date: ''}]}],
+    reflections: [{created: '2026-12-18T00:00:00Z', body: '后写', motif: '', older: [{created: '2026-11-02T00:00:00Z', body: '旧的'}]},
+                  {created: '2026-11-01T00:00:00Z', body: '先写', motif: '规律'}]});
+  assert(md.startsWith('# 回声 · 天\n\n主题词：天、天地　排除：天下\n3 条 · 2 本书\n导出于 2026-12-18\n'));
+  assert(md.includes('### 规律\n\n2 本书 · 2023-02 → 2024-08\n\n> 天行有常\n>\n> ——《荀子》 2023-02'));
+  assert(md.includes('### 天·地（自动归组，未确认）'));
+  assert(md.indexOf('2026-11-01（针对「规律」）：先写') < md.indexOf('2026-12-18：后写\n  - 此前 2026-11-02：旧的'));
+  assert(Echo.exportMarkdown({name: '空'}).endsWith('## 我现在怎么看\n\n还没写过。\n'));
+});

@@ -18,6 +18,7 @@ const EchoPage = (() => {
   let status = "正在连接…", loaded = false, tried = false, timer = 0, conflict = false;
   let ui = {name: "", month: null, open: new Set(), target: "", replaces: null, draft: "", loose: 50};
   let last = null;      // 最近一次计算结果，供按钮使用
+  let ai = {name: "", busy: false, msg: "", groups: []};   // 按意思归组的建议，只在这次打开页面期间保留
 
   /* ---------- 工具 ---------- */
   const rid = (p, n) => p + Array.from(crypto.getRandomValues(new Uint8Array(n)), x => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
@@ -176,6 +177,7 @@ const EchoPage = (() => {
   }
   function moveTo(id, key) {
     const t = theme(ui.name);
+    if (key !== "new" && !last.auto.some(g => g.key === key) && !t.motifs.some(m => m.id === key)) return;
     detach(t, id);
     let m;
     if (key === "new") {
@@ -305,7 +307,7 @@ const EchoPage = (() => {
     const dated = c.hits.filter(h => h.e.ts);
     const peak = c.series.reduce((p, m) => (m.share > (p ? p.share : 0) ? m : p), null);
     let h = '<div class="echo-head"><h1>' + esc(t.name) + '</h1><span class="echo-status" id="echoStatus">' + esc(status) + '</span>' +
-      '<span class="spacer"></span>' + btn("forget", "从列表移除") + '</div>';
+      '<span class="spacer"></span>' + (c.hits.length ? btn("export", "导出") + btn("space", "存进思维空间") : '') + btn("forget", "从列表移除") + '</div>';
     h += '<div class="echo-terms"><span class="lbl">主题词</span>' + t.terms.map(w => '<span class="echo-tag">' + esc(w) +
       '<button data-echo="untrm" data-w="' + esc(w) + '" aria-label="删除主题词 ' + esc(w) + '">×</button></span>').join("") +
       '<input id="echoAddTerm" maxlength="12" placeholder="+ 添加" aria-label="添加主题词">' +
@@ -329,7 +331,8 @@ const EchoPage = (() => {
         ' · ' + list.length + ' 条 ' + btn("month", "取消", 'data-months=""') + '</div>' + list.map(x => quote(x, true)).join("");
     } else {
       const groups = c.confirmed.concat(c.auto);
-      main = groups.length ? groups.map(motifCard).join("") :
+      main = aiBlock(c);
+      main += groups.length ? groups.map(motifCard).join("") :
         '<p class="echo-empty">这些划线用词各不相同，暂时归不成组。可以手动归组，或点「按意思再分一次组」。</p>';
       if (c.truncated) main += '<p class="echo-note">命中太多，自动归组只看了占比最高的那些月份里的 600 条。</p>';
       if (c.loose.length) main += '<details class="echo-loose"' + (ui.looseOpen || !groups.length ? " open" : "") + '><summary>未归组 ' + c.loose.length +
@@ -341,6 +344,101 @@ const EchoPage = (() => {
       (x.e.th ? '<p>' + esc(x.e.th) + '</p>' : '') + (x.e.note ? '<p>' + esc(x.e.note) + '</p>' : '') + '</div>').join("") :
       '<p class="echo-empty">这个主题下你还没写过想法。底下那个框，就是写第一句的地方。</p>');
     view.innerHTML = h + '<div class="echo-cols"><div class="echo-main">' + main + '</div><aside class="echo-side">' + side + '</aside></div>' + reflectBox(t);
+  }
+
+  /* ---------- 按意思再分一次组（可选） ---------- */
+  function aiBlock(c) {
+    if (!store.get("rb_apikey", "")) return "";
+    const mine = ai.name === ui.name;
+    let h = '<div class="echo-ai">' + (ai.busy && mine ? '<span class="echo-note"><span class="spin"></span>正在请 Claude 按意思分组…</span>' :
+      btn("ai", "按意思再分一次组")) + (mine && ai.msg ? '<span class="echo-note">' + esc(ai.msg) + '</span>' : '') + '</div>';
+    if (!mine) return h;
+    const byId = new Map(c.hits.map(x => [x.e.id, x]));
+    for (const [i, g] of ai.groups.entries()) {
+      const items = g.ids.map(id => byId.get(id)).filter(Boolean);
+      if (items.length < 2) continue;
+      const d = EchoCore.describe(items, idf, theme(ui.name).terms);
+      h += '<article class="echo-motif ai" data-ai="' + i + '"><header><span class="mk" aria-hidden="true">✦</span><b>' + esc(g.label) +
+        '</b><small>建议 · ' + d.books + ' 本书' + (d.first ? ' · ' + d.first.slice(0, 7) + ' → ' + d.last.slice(0, 7) : '') + '</small></header>' +
+        (g.why ? '<p class="echo-why">' + esc(g.why) + '</p>' : '') + pick3(items).map(x => quote(x, false)).join("") +
+        '<footer>' + btn("aiok", "接受", 'data-i="' + i + '"') + btn("aino", "忽略", 'data-i="' + i + '"') +
+        (items.length > 3 ? '<small class="echo-note">共 ' + items.length + ' 条</small>' : '') + '</footer></article>';
+    }
+    return h;
+  }
+  function runAI() {
+    const t = theme(ui.name), key = store.get("rb_apikey", "");
+    if (!key || !last || ai.busy) return;
+    const lines = EchoCore.aiLines(last.hits, b => BOOKS[b].t, t.motifs, 300);
+    if (lines.length < 2) { toast("至少要有 2 条划线才能分组"); return; }
+    ask("按意思再分一次组", '<p class="echo-note">将把 ' + lines.length + ' 条划线原文发给 Anthropic，不包含你写的想法和批注。</p>', async () => {
+      const name = ui.name;
+      ai = {name, busy: true, msg: "", groups: []};
+      render(name, true);
+      let msg = "", groups = [];
+      try {
+        const resp = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": key,
+            "anthropic-version": "2023-06-01",
+            "anthropic-dangerous-direct-browser-access": "true"
+          },
+          body: JSON.stringify({model: AI_MODEL, max_tokens: 4000, messages: [{role: "user", content: EchoCore.aiPrompt(name, lines)}]})
+        });
+        const data = await resp.json();
+        if (!resp.ok) msg = "请求失败：" + (data.error && data.error.message ? data.error.message : resp.status);
+        else {
+          const text = (data.content && data.content[0] && data.content[0].text) || "";
+          const got = EchoCore.aiGroups(text, lines.map(x => x.id));
+          if (!got) msg = "Claude 返回的格式不对，这次的结果没有采用。";
+          else if (!got.length) msg = "Claude 没有找到意思相同的组。";
+          else { groups = got; msg = "下面 " + got.length + " 组是建议，接受后才会变成你的母题。"; }
+        }
+      } catch (e) { msg = "没连上 Anthropic：" + e.message; }
+      ai = {name, busy: false, msg, groups};
+      if (curTab === "echo" && ui.name === name) render(name, true);
+    }, "发送");
+  }
+  function acceptAI(i) {
+    const g = ai.groups[i], t = theme(ui.name);
+    if (!g) return;
+    const ids = g.ids.filter(id => last.hits.some(x => x.e.id === id));
+    ids.forEach(id => detach(t, id));
+    t.motifs.push({id: rid("m", 8), label: g.label, ids, source: "ai"});
+    ai.groups.splice(i, 1);
+    if (!ai.groups.length) ai.msg = "";
+    saveThemes();
+  }
+
+  /* ---------- 导出、存进思维空间 ---------- */
+  function cite(x) { return {text: x.e.text, book: BOOKS[x.e.b].t, date: (x.e.ts || "").slice(0, 10)}; }
+  function statsLine(c) {
+    const dated = c.hits.filter(x => x.e.ts);
+    return c.hits.length + " 条划线 · " + c.books + " 本书" + (dated.length ? " · " + dated[0].e.ts.slice(0, 7) + " 至 " + dated[dated.length - 1].e.ts.slice(0, 7) : "");
+  }
+  function exportMd() {
+    const t = theme(ui.name), c = last;
+    const label = id => { const m = t.motifs.find(x => x.id === id); return m ? m.label : ""; };
+    const md = EchoCore.exportMarkdown({name: t.name, terms: t.terms, exclude: t.exclude_terms, stats: statsLine(c), date: today(),
+      groups: c.confirmed.concat(c.auto).map(g => ({label: g.label, auto: !g.mine, books: g.info.books,
+        first: g.info.first ? g.info.first.slice(0, 7) : "", last: g.info.last ? g.info.last.slice(0, 7) : "", items: g.items.map(cite)})),
+      reflections: chains(t.name).map(x => ({created: x.r.created, body: x.r.body, motif: label(x.r.motif),
+        older: x.older.map(o => ({created: o.created, body: o.body}))}))});
+    copyText(md, "已复制为 Markdown");
+  }
+  function toSpace() {
+    const t = theme(ui.name), c = last;
+    const label = id => { const m = t.motifs.find(x => x.id === id); return m ? m.label : ""; };
+    const motifs = c.confirmed.map(g => ({label: g.label, ids: g.items.map(x => x.e.id), books: g.info.books,
+      first: g.info.first ? g.info.first.slice(0, 7) : "", last: g.info.last ? g.info.last.slice(0, 7) : ""}));
+    const reflections = chains(t.name).map(x => ({created: x.r.created, body: x.r.body, motif: label(x.r.motif)}));
+    if (!motifs.length && !reflections.length) {
+      toast("先确认一组母题，或写一句「我现在怎么看」，再存进思维空间");
+      return;
+    }
+    Studio.fromEcho({title: t.name, summary: "来自回声：" + statsLine(c) + "。主题词：" + t.terms.join("、") + "。", motifs, reflections});
   }
 
   function reflectBox(t) {
@@ -422,6 +520,11 @@ const EchoPage = (() => {
         return;
       }
       case "target": ui.target = ""; return render(ui.name, true);
+      case "ai": return runAI();
+      case "aiok": acceptAI(+el.dataset.i); toast("已接受，这一组成了你的母题"); break;
+      case "aino": ai.groups.splice(+el.dataset.i, 1); if (!ai.groups.length) ai.msg = ""; return render(ui.name, true);
+      case "export": return exportMd();
+      case "space": return toSpace();
       case "more": ui.loose += 50; ui.looseOpen = true; return render(ui.name, true);
       case "forget":
         return ask("从列表移除", '<p class="echo-note">把「' + esc(ui.name) + '」从回声的主题列表里移除？写过的「我现在怎么看」不会被删除，重新打开这个主题时还在。</p>', () => {
@@ -506,9 +609,9 @@ const EchoPage = (() => {
     if (!q || curTab !== "echo") return;
     ev.dataTransfer.setData("text/plain", q.dataset.eid);
   });
-  view.addEventListener("dragover", ev => { if (curTab === "echo" && ev.target.closest(".echo-motif")) ev.preventDefault(); });
+  view.addEventListener("dragover", ev => { if (curTab === "echo" && ev.target.closest(".echo-motif[data-key]")) ev.preventDefault(); });
   view.addEventListener("drop", ev => {
-    const card = curTab === "echo" && ev.target.closest(".echo-motif");
+    const card = curTab === "echo" && ev.target.closest(".echo-motif[data-key]");
     if (!card) return;
     ev.preventDefault();
     const id = ev.dataTransfer.getData("text/plain");
